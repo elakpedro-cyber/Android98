@@ -87,7 +87,7 @@ struct JavaString
     ~JavaString() { if (text) env->ReleaseStringUTFChars(str, text); }
 };
 }
-static int Run(const char *drive_c, const char *guest_exe, const char *output_dir, bool interactive)
+static int Run(const char *drive_c, const char *guest_exe, const char *output_dir, bool interactive, int desktop_width=0, int desktop_height=0)
 {
     std::unique_lock<std::mutex> lock(run_mutex, std::try_to_lock);
     if (!lock.owns_lock()) return 3;
@@ -114,6 +114,11 @@ static int Run(const char *drive_c, const char *guest_exe, const char *output_di
         SetStatus("Switching Drive C requires restarting the Neo98 app process"); return 2;
     }
     LinuxHost::Options options;
+    if(interactive && desktop_width>=640 && desktop_width<=1280 && desktop_height>=480 && desktop_height<=600){
+        options.desktop_width=static_cast<unsigned>(desktop_width);
+        options.desktop_height=static_cast<unsigned>(desktop_height);
+        __android_log_print(ANDROID_LOG_INFO,"Neo98Display","Requested guest desktop %dx%d",desktop_width,desktop_height);
+    }
     options.exe = executable;
     if (strcasecmp(executable.c_str(), "C:\\WINDOWS\\EXPLORER.EXE")) {
         const auto slash = executable.find_last_of((char)92);
@@ -252,10 +257,10 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_neo98_android_NativeBridge_nativeS
 }
 
 extern "C" JNIEXPORT jint JNICALL Java_org_neo98_android_NativeBridge_nativeRunInteractive(
-    JNIEnv *env, jobject, jstring drive, jstring exe, jstring output)
+    JNIEnv *env, jobject, jstring drive, jstring exe, jstring output, jint desktop_width, jint desktop_height)
 {
     JavaString a(env, drive), b(env, exe), c(env, output);
-    return Run(a.text, b.text, c.text, true);
+    return Run(a.text, b.text, c.text, true, desktop_width, desktop_height);
 }
 extern "C" JNIEXPORT void JNICALL Java_org_neo98_android_NativeBridge_nativeStop(JNIEnv *, jobject)
 {

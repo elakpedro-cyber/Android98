@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.activity.OnBackPressedCallback;
 import androidx.appcompat.app.AppCompatDelegate;
 import androidx.appcompat.app.AlertDialog;
 import androidx.core.os.LocaleListCompat;
@@ -67,7 +68,8 @@ public final class MainActivity extends AppCompatActivity {
     private boolean initialNight, pendingThemeUpdate;
     private boolean setupExpanded=true, diagnosticsExpanded=false, driveReadyBefore=false;
     private ScrollView scroll;
-    private Button touchModeButton, fullscreenMenu;
+    private Button touchModeButton;
+    private OnBackPressedCallback guestBack;
     private FrameLayout desktopStage;
     private boolean scrollMode, fullscreenDesktop;
     private int savedOrientation;
@@ -282,6 +284,13 @@ public final class MainActivity extends AppCompatActivity {
         appearanceMode=getPreferences(MODE_PRIVATE).getInt("appearance_mode",AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM);
         getDelegate().setLocalNightMode(appearanceMode);
         super.onCreate(state);
+        guestBack=new OnBackPressedCallback(false){
+            @Override public void handleOnBackPressed(){
+                if(fullscreenDesktop && running)toggleDesktopControls();
+                else if(busy)Toast.makeText(MainActivity.this,getString(R.string.wait_operation),Toast.LENGTH_SHORT).show();
+            }
+        };
+        getOnBackPressedDispatcher().addCallback(this,guestBack);
         initialNight=isNight();
         if(state!=null){
             selectedIso=state.getParcelable("selectedIso");
@@ -458,11 +467,6 @@ public final class MainActivity extends AppCompatActivity {
         releaseInputs(); visible=false; updateScreenFlag(); super.onPause();
     }
 
-    @Override public void onBackPressed() {
-        if(fullscreenDesktop && running) { toggleDesktopControls(); return; } if (busy) { Toast.makeText(this,getString(R.string.wait_operation), Toast.LENGTH_SHORT).show(); return; }
-        super.onBackPressed();
-    }
-
     @Override protected void onDestroy() {
         frameHandler.removeCallbacks(pollInstall);
         if (installing) cancelInstall();
@@ -535,6 +539,7 @@ public final class MainActivity extends AppCompatActivity {
         updateScreenFlag();
         updateSections();
         appearanceButton.setEnabled(!busy);
+        if(guestBack!=null)guestBack.setEnabled(busy);
         languageButton.setEnabled(!busy);
         if(pendingThemeUpdate&&!busy){pendingThemeUpdate=false; frameHandler.post(this::recreate);}
         if(cpuButton!=null)cpuButton.setEnabled(!busy && fexAvailable);
@@ -1013,11 +1018,21 @@ public final class MainActivity extends AppCompatActivity {
             android.view.WindowInsetsController controller=getWindow().getInsetsController();
             if(controller!=null) {
                 controller.setSystemBarsBehavior(android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
-                if(enabled) controller.hide(android.view.WindowInsets.Type.systemBars());
-                else { controller.show(android.view.WindowInsets.Type.systemBars()); applySystemBarAppearance(); }
+                if(enabled){
+                    controller.hide(android.view.WindowInsets.Type.statusBars());
+                    controller.show(android.view.WindowInsets.Type.navigationBars());
+                    getWindow().setNavigationBarColor(Color.TRANSPARENT);
+                    getWindow().setNavigationBarContrastEnforced(false);
+                    controller.setSystemBarsAppearance(0,WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
+                } else {
+                    controller.show(android.view.WindowInsets.Type.systemBars());
+                    getWindow().setNavigationBarColor(surface());
+                    getWindow().setNavigationBarContrastEnforced(true);
+                    applySystemBarAppearance();
+                }
             }
         } else getWindow().getDecorView().setSystemUiVisibility(enabled ?
-            View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY : 0);
+            View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_LAYOUT_STABLE : 0);
         if(!enabled)applySystemBarAppearance();
     }
 
@@ -1027,7 +1042,6 @@ public final class MainActivity extends AppCompatActivity {
         if(show)releaseInputs();
         controls.setVisibility(show?View.VISIBLE:View.GONE);
         if(gameOverlay!=null)gameOverlay.setVisibility(show?View.GONE:View.VISIBLE);
-        fullscreenMenu.setText(show?getString(R.string.hide):getString(R.string.menu));
         if(!show) {
             android.view.inputmethod.InputMethodManager keyboard=(android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);
             if(keyboard!=null) keyboard.hideSoftInputFromWindow(guestText.getWindowToken(),0);
@@ -1040,15 +1054,16 @@ public final class MainActivity extends AppCompatActivity {
         savedOrientation=getRequestedOrientation();
         desktopStage=new FrameLayout(this); desktopStage.setBackgroundColor(Color.BLACK); desktopStage.setMotionEventSplittingEnabled(true);
         homeContent.removeView(preview); homeUi.removeView(controls);
+        if(android.os.Build.VERSION.SDK_INT>=28){
+            WindowManager.LayoutParams w=getWindow().getAttributes();
+            w.layoutInDisplayCutoutMode=WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            getWindow().setAttributes(w);
+        }
         desktopStage.addView(preview,new FrameLayout.LayoutParams(-1,-1));
+        // Keep the Android navigation gesture area active; Back opens the guest menu.
         preview.setVisibility(View.VISIBLE);
         desktopStage.addView(controls,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
         controls.setVisibility(View.GONE); touchModeButton.setVisibility(View.GONE);
-        fullscreenMenu=button(getString(R.string.menu),v->toggleDesktopControls());
-        fullscreenMenu.setTextSize(11); fullscreenMenu.setMinHeight(0); ((MaterialButton)fullscreenMenu).setInsetTop(0); ((MaterialButton)fullscreenMenu).setInsetBottom(0); fullscreenMenu.setPadding(0,0,0,0);
-        FrameLayout.LayoutParams menuParams=new FrameLayout.LayoutParams(dp(64),dp(42),Gravity.TOP|Gravity.RIGHT);
-        menuParams.setMargins(dp(8),dp(8),dp(8),dp(8));
-        desktopStage.addView(fullscreenMenu,menuParams);
         updateGameOverlay();
         setContentView(desktopStage);
         setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
@@ -1067,8 +1082,23 @@ public final class MainActivity extends AppCompatActivity {
         touchModeButton.setVisibility(View.VISIBLE);
         controls.setVisibility(View.GONE);
         setContentView(homeUi); immersive(false);
+        if(android.os.Build.VERSION.SDK_INT>=28){
+            WindowManager.LayoutParams w=getWindow().getAttributes();
+            w.layoutInDisplayCutoutMode=WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT;
+            getWindow().setAttributes(w);
+        }
         setRequestedOrientation(savedOrientation); scroll.post(()->scroll.fullScroll(View.FOCUS_UP));
-        desktopStage=null; fullscreenMenu=null;
+        desktopStage=null;
+    }
+
+    private int[] phoneGuestMode(){
+        if(android.os.Build.VERSION.SDK_INT>=30){
+            Rect bounds=getWindowManager().getMaximumWindowMetrics().getBounds();
+            return GuestDisplay.forScreen(bounds.width(),bounds.height());
+        }
+        android.util.DisplayMetrics metrics=new android.util.DisplayMetrics();
+        getWindowManager().getDefaultDisplay().getRealMetrics(metrics);
+        return GuestDisplay.forScreen(metrics.widthPixels,metrics.heightPixels);
     }
 
     private void launchExecutable(String exe, boolean desktop) {
@@ -1076,7 +1106,9 @@ public final class MainActivity extends AppCompatActivity {
 
         activeExe=exe;runProfile=profileFor(exe);overlayMouseButtons=0;touchMouse.cancel();relativeTouch.cancel();
         busy=true; running=true; NativeBridge.nativeResetFrame(); frameStamp=0; liveFrame=null; livePixels=null; frameWidth=frameHeight=0; scrollMode=false; touchModeButton.setText(getString(R.string.touch_mouse)); stopButton.setEnabled(true); refresh(); preview.setVisibility(View.GONE); preview.setImageDrawable(null);
-        if(desktop||runProfile.overlay()) enterDesktopFullscreen(); frameHandler.postDelayed(pollFrame,300);
+        final boolean fullscreen=desktop||runProfile.overlay();
+        final int[] guestMode=fullscreen?phoneGuestMode():new int[]{800,600};
+        if(fullscreen)enterDesktopFullscreen(); frameHandler.postDelayed(pollFrame,300);
         detail.setText(getString(R.string.running_c)+exe.replace('/','\\')+" …");
         worker.execute(() -> {
             String message;
@@ -1088,7 +1120,7 @@ public final class MainActivity extends AppCompatActivity {
                 if (!output.isDirectory() && !output.mkdirs()) throw new IOException(getString(R.string.output_folder));
                 File png = new File(output,"frame.png");
                 if (png.exists() && !png.delete()) throw new IOException(getString(R.string.stale_frame));
-                int code = NativeBridge.nativeRunInteractive(drive.getAbsolutePath(),"C:\\"+exe.replace('/','\\'), output.getAbsolutePath());
+                int code = NativeBridge.nativeRunInteractive(drive.getAbsolutePath(),"C:\\"+exe.replace('/','\\'), output.getAbsolutePath(),guestMode[0],guestMode[1]);
                 String nativeStatus = localizedStatus(NativeBridge.nativeStatus());
                 message=getString(R.string.native_returned)+code+".\n"+nativeStatus;
                 if (png.isFile()) {
