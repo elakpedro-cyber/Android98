@@ -170,6 +170,9 @@ static int Run(const char *drive_c, const char *guest_exe, const char *output_di
         return 1;
     }
     loaded_root = root;
+    // Android has no separate host mouse cursor. Composite the actual guest
+    // HCURSOR (including hotspot, shape, and guest visibility) into the frame.
+    User::ShowPointer(interactive);
     const char *observe=getenv("NEO98_ANDROID_OBSERVE_MS");
     const int observation=observe?std::clamp(atoi(observe),100,30000):30000;
     const auto deadline=std::chrono::steady_clock::now()+std::chrono::milliseconds(observation);

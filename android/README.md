@@ -66,3 +66,6 @@ The pure Java test classes in android/tests cover ZIP import and touch/key mappi
 - Frame presentation targets 60 Hz with phase-locked native and Android scheduling. A dynamic FEX probe on a physical ARM64 phone measured 59.99 native-to-Java transfers per second; this is not a guarantee of 60 FPS in every game.
 - Select a folder inside Android Downloads using the system folder picker. A read-only local mirror appears as D: in Windows, including nested files and executable selection. Refresh updates the mirror and disconnect removes it; source files are never modified. The Android Downloads root itself is restricted by the system picker.
 - Gesture unit tests and native frame-pacing tests passed; the physical-device FEX probe confirmed nested file access, denied writes, and left/right/wheel events.
+
+## 0.4.3 guest cursor
+- Enable native Windows cursor compositing for interactive Android sessions. Uses the original guest shape and hotspot and honors SetCursor/ShowCursor, instead of drawing a separate Android cursor. Headless screenshots remain cursor-free.
