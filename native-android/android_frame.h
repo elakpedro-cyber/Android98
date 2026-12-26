@@ -2,6 +2,7 @@
 #pragma once
 #include <android/bitmap.h>
 #include "android_frame_pacer.h"
+#include "android_perf_stats.h"
 #include <jni.h>
 #include <cstdint>
 #include <cstring>
@@ -20,6 +21,7 @@ inline unsigned width=0,height=0,serial=0;
 struct Counters {
     std::uint64_t valid=0, changed=0, copies=0, copied_bytes=0;
     Timing copy_time;
+    AndroidPerf::FrameIntervals intervals;
 };
 inline Counters counts;
 inline Counters Snapshot() {
@@ -38,11 +40,15 @@ inline bool Publish(const unsigned char *pixels,int w,int h) {
        static_cast<std::uint64_t>(w)*h>16777216) return false;
     const size_t count=static_cast<size_t>(w)*h;
     std::lock_guard<std::mutex> lock(mutex);
+    // Reuse the existing full-buffer comparison; no additional scan/hash
+    // is needed for the performance overlay.
+    if(width!=static_cast<unsigned>(w) || height!=static_cast<unsigned>(h) ||
+       bgra.size()!=count || std::memcmp(bgra.data(),pixels,count*4)) {
+        bgra.resize(count); std::memcpy(bgra.data(),pixels,count*4);
+        width=w;height=h;++serial;++counts.changed;
+    }
     ++counts.valid;
-    if(width==static_cast<unsigned>(w) && height==static_cast<unsigned>(h) &&
-       bgra.size()==count && !std::memcmp(bgra.data(),pixels,count*4)) return true;
-    bgra.resize(count); std::memcpy(bgra.data(),pixels,count*4);
-    width=w;height=h;++serial;++counts.changed;
+    counts.intervals.Complete(Nanoseconds(Clock::now().time_since_epoch()));
     return true;
 }
 inline jlong Info() {

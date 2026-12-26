@@ -534,6 +534,24 @@ extern "C" JNIEXPORT jint JNICALL Java_org_neo98_android_NativeBridge_nativeGpuS
     return okay ? 0 : 1;
 }
 
+extern "C" JNIEXPORT jlongArray JNICALL Java_org_neo98_android_NativeBridge_nativePerformanceStats(
+    JNIEnv *env,jclass)
+{
+    // Sample the GPU driver only when the UI requests the OSD. The ordinary
+    // frame path incurs no new pixel scan or driver I/O.
+    const auto gpu=AndroidPerf::DeviceGpuBusy();
+    const auto frames=AndroidFrame::Snapshot();
+    const auto cpu=AndroidPerf::ClockNs(CLOCK_PROCESS_CPUTIME_ID);
+    const auto now=AndroidPerf::ClockNs(CLOCK_MONOTONIC);
+    // [changed sampled guest pictures, valid produced pictures incl. repeats,
+    //  rolling producer completion interval us, all-thread CPU ns,
+    //  device-wide GPU busy percent x100 or -1, monotonic wall ns]
+    const jlong values[]={static_cast<jlong>(frames.changed),static_cast<jlong>(frames.valid),
+                          static_cast<jlong>(frames.intervals.MeanUs()),cpu,gpu,now};
+    jlongArray result=env->NewLongArray(6);
+    if(result)env->SetLongArrayRegion(result,0,6,values);
+    return result;
+}
 extern "C" JNIEXPORT jlong JNICALL Java_org_neo98_android_NativeBridge_nativeFrameInfo(JNIEnv *, jobject)
 {
     return AndroidFrame::Info();

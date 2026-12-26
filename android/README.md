@@ -95,3 +95,8 @@ The pure Java test classes in android/tests cover ZIP import and touch/key mappi
 ## 0.4.9 shorter drag and guest keyboard
 - Cursor long-hold drag now activates after 500 ms; stationary holds at the threshold do not generate false clicks.
 - The Windows keyboard button opens a translucent keyboard over the live guest framebuffer, with real Win32 key-down/up events, letter and numeric/symbol layouts, and dedicated navigation keys. It does not open Android's IME or resize the guest desktop.
+
+## 0.4.10 performance overlay
+- Optional translucent non-interactive performance OSD, toggled in guest controls and persisted. The overlay samples about every 750 ms only while active.
+- Guest visual FPS counts changed sampled pictures, not every game Present. Compositor FPS includes repeated pictures and the interval is the rolling mean between valid compositor publications. Android view draws, successful new-frame transfers, measured callbacks and active display Hz are separate metrics.
+- CPU measures process CPU time per wall time (100% = one core); GPU reports a validated device-wide KGSL driver busy sample when readable and otherwise N/A. No root, driver or SELinux changes.

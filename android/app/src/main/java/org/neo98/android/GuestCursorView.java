@@ -20,6 +20,8 @@ final class GuestCursorView extends ImageView {
     private Bitmap shape;
     private boolean permitted=true;
     private long positions,draws,logStart,lastMove,maxMoveGap;
+    private long guestDraws;
+    long guestDrawCount(){return guestDraws;}
 
     GuestCursorView(Context context){
         super(context);
@@ -77,6 +79,7 @@ final class GuestCursorView extends ImageView {
     @Override protected void onDraw(Canvas canvas){
         super.onDraw(canvas);
         Drawable drawable=getDrawable();
+        if(drawable!=null)guestDraws++; // actual onDraw, not VSync or panel scanout
         if(!permitted||!cursor.drawable()||shape==null||drawable==null)return;
         // ImageView may round FIT_CENTER translations and scale BitmapDrawable
         // by density. Use its actual drawable bounds and matrix, not an estimate.

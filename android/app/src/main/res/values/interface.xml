@@ -13,7 +13,7 @@
     <string name="windows_setup_import" formatted="false">"Windows setup / import"</string>
     <string name="hide_diagnostics" formatted="false">"Hide diagnostics"</string>
     <string name="advanced_diagnostics" formatted="false">"Advanced / diagnostics"</string>
-    <string name="version_subtitle" formatted="false">"Android ARM64 / 0.4.9 beta"</string>
+    <string name="version_subtitle" formatted="false">"Android ARM64 / 0.4.10 beta"</string>
     <string name="appearance_prefix" formatted="false">"Appearance: "</string>
     <string name="start_windows" formatted="false">"Start Windows 98"</string>
     <string name="intro" formatted="false">"Run Windows 98 SE apps on ARM64. Install with your own ISO and product key, or import a prepared drive."</string>
@@ -208,4 +208,12 @@
     <string name="keyboard_hide">Hide</string>
     <string name="keyboard_shift">Shift</string>
     <string name="keyboard_caps">Caps Lock</string>
+    <string name="performance_show">Show performance OSD</string>
+    <string name="performance_hide">Hide performance OSD</string>
+    <string name="performance_na">N/A</string>
+    <string name="performance_guest">Guest visual: %1$s FPS (sampled)</string>
+    <string name="performance_producer">Producer: %1$s FPS | interval %2$s ms</string>
+    <string name="performance_android">Android draws/s: %1$s | copies/s: %2$s</string>
+    <string name="performance_hz">VSync callbacks/s: %1$s | display: %2$s Hz</string>
+    <string name="performance_cpu_gpu">CPU process: %1$s (100%%=1 core) | GPU device: %2$s</string>
 </resources>

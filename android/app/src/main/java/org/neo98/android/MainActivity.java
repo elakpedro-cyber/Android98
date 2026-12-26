@@ -67,7 +67,12 @@ public final class MainActivity extends AppCompatActivity {
     private Button cpuButton, profileButton;
     private boolean fexAvailable,cpuFex;
     private GuestKeyboardView guestKeyboard;
-    private FrameLayout homeStage;
+    private FrameLayout homeStage,guestSurface;
+    private TextView performanceOverlay;
+    private Button performanceButton;
+    private final PerformanceSampler performanceSampler=new PerformanceSampler();
+    private boolean performanceEnabled,performanceBridgeFailed;
+    private long performanceCallbacks,performanceCopies;
     private LinearLayout controls, homeUi, homeContent, setupSection, gameSection, diagnosticsSection;
     private Button setupToggle, diagnosticsToggle, appearanceButton, languageButton;
     private int appearanceMode=AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM;
@@ -122,6 +127,7 @@ public final class MainActivity extends AppCompatActivity {
                     try { preview.pollCursor(frameWidth,frameHeight,now); }
                     catch(RuntimeException | LinkageError e){disableFastCursor();cursorBridgeFailed=true;}
                 }
+                if(performanceEnabled){performanceCallbacks++;updatePerformance(now);}
                 if(time-lastUiStatus>=250000000L){
                     lastUiStatus=time;
                     try {String state=localizedStatus(NativeBridge.nativeStatus());if(state!=null&&!state.isEmpty()&&stopButton.isEnabled()&&!state.contentEquals(detail.getText()))detail.setText(state);}catch(Throwable ignored){}
@@ -133,6 +139,7 @@ public final class MainActivity extends AppCompatActivity {
     private void startGuestFrames(){
         Choreographer.getInstance().removeFrameCallback(pollFrame);
         lastUiStatus=lastDisplayQuery=0;
+        resetPerformance();
         if(visible)Choreographer.getInstance().postFrameCallback(pollFrame);
     }
     private void stopGuestFrames(){Choreographer.getInstance().removeFrameCallback(pollFrame);}
@@ -146,7 +153,7 @@ public final class MainActivity extends AppCompatActivity {
         startGuestFrames();
     }
     private void stopRefreshMonitoring(){
-        stopGuestFrames();
+        stopGuestFrames();resetPerformance();
         if(displayManager!=null&&displayListening){
             displayManager.unregisterDisplayListener(displayListener); displayListening=false;
         }
@@ -503,7 +510,29 @@ public final class MainActivity extends AppCompatActivity {
         about.setPadding(0,dp(6),0,dp(8)); diagnosticsSection.addView(about);
         preview = new GuestCursorView(this); preview.setAdjustViewBounds(true); preview.setScaleType(ImageView.ScaleType.FIT_CENTER);
         preview.setBackgroundColor(0xff141414); preview.setVisibility(View.GONE);
-        ui.addView(preview,new LinearLayout.LayoutParams(-1,-2));
+        guestSurface=new FrameLayout(this);
+        guestSurface.addView(preview,new FrameLayout.LayoutParams(-1,-2));
+        performanceOverlay=new TextView(this);
+        performanceOverlay.setTypeface(Typeface.MONOSPACE);
+        performanceOverlay.setTextSize(11);performanceOverlay.setTextColor(Color.WHITE);
+        performanceOverlay.setShadowLayer(dp(1),0,0,Color.BLACK);
+        performanceOverlay.setBackgroundColor(0x78000000);
+        performanceOverlay.setPadding(dp(5),dp(3),dp(5),dp(3));
+        performanceOverlay.setClickable(false);performanceOverlay.setFocusable(false);
+        performanceOverlay.setVisibility(View.GONE);
+        FrameLayout.LayoutParams osdParams=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.RIGHT);
+        osdParams.setMargins(dp(4),dp(4),dp(4),0);
+        guestSurface.addView(performanceOverlay,osdParams);
+        guestSurface.setOnApplyWindowInsetsListener((view,insets)->{
+            if(android.os.Build.VERSION.SDK_INT>=30){
+                android.graphics.Insets cutout=insets.getInsets(android.view.WindowInsets.Type.displayCutout());
+                FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)performanceOverlay.getLayoutParams();
+                int top=dp(4)+(fullscreenDesktop?cutout.top:0),right=dp(4)+(fullscreenDesktop?cutout.right:0);
+                if(lp.topMargin!=top||lp.rightMargin!=right){lp.topMargin=top;lp.rightMargin=right;performanceOverlay.setLayoutParams(lp);}
+            }
+            return insets;
+        });
+        ui.addView(guestSurface,new LinearLayout.LayoutParams(-1,-2));
         preview.setOnTouchListener((view,event)->onGuestPointer(event));
         preview.setOnGenericMotionListener((view,event)->onPhysicalMouse(event));
         controls=new LinearLayout(this); controls.setOrientation(LinearLayout.VERTICAL); controls.setVisibility(View.GONE);
@@ -526,7 +555,17 @@ public final class MainActivity extends AppCompatActivity {
         row.addView(touchModeButton,new LinearLayout.LayoutParams(0,-2,1));
         controls.addView(row);
         Button keyboardButton=button(getString(R.string.type_guest),v->openGuestKeyboard());
-        controls.addView(keyboardButton,new LinearLayout.LayoutParams(-1,-2));
+        performanceEnabled=getPreferences(MODE_PRIVATE).getBoolean("performance_osd",false);
+        performanceButton=button("",v->{
+            performanceEnabled=!performanceEnabled;
+            getPreferences(MODE_PRIVATE).edit().putBoolean("performance_osd",performanceEnabled).apply();
+            updatePerformanceButton();resetPerformance();
+        });
+        updatePerformanceButton();
+        LinearLayout keyboardRow=new LinearLayout(this);
+        keyboardRow.addView(keyboardButton,new LinearLayout.LayoutParams(0,-2,1));
+        keyboardRow.addView(performanceButton,new LinearLayout.LayoutParams(0,-2,1));
+        controls.addView(keyboardRow);
         guestKeyboard=new GuestKeyboardView(this,this::sendGuestKey,this::closeGuestKeyboard);
         guestKeyboard.setVisibility(View.GONE);
         status.setText(NativeBridge.available() ? getString(R.string.runtime_loaded) : getString(R.string.runtime_unavailable));
@@ -1070,6 +1109,36 @@ public final class MainActivity extends AppCompatActivity {
         catch(LinkageError | RuntimeException e){cursorBridgeFailed=true;preview.clearCursor();}
     }
 
+    private void updatePerformanceButton(){
+        if(performanceButton!=null)performanceButton.setText(getString(performanceEnabled?R.string.performance_hide:R.string.performance_show));
+    }
+    private void resetPerformance(){
+        performanceSampler.reset();performanceCallbacks=performanceCopies=0;
+        if(performanceOverlay!=null)performanceOverlay.setVisibility(View.GONE);
+    }
+    private String performanceValue(double value){
+        return Double.isNaN(value)||Double.isInfinite(value)||value<0?getString(R.string.performance_na):
+            String.format(getResources().getConfiguration().getLocales().get(0),"%.1f",value);
+    }
+    private String performancePercent(double value){
+        return Double.isNaN(value)||Double.isInfinite(value)||value<0?getString(R.string.performance_na):performanceValue(value)+"%";
+    }
+    private void updatePerformance(long now){
+        if(!running||!visible||!performanceEnabled||!performanceSampler.due(now))return;
+        long[] stats=null;
+        if(!performanceBridgeFailed)try{stats=NativeBridge.nativePerformanceStats();}
+        catch(LinkageError e){performanceBridgeFailed=true;android.util.Log.w("Neo98Perf","native stats unavailable");}
+        catch(RuntimeException ignored){}
+        PerformanceSampler.Sample s=performanceSampler.sample(now,performanceCallbacks,performanceCopies,preview.guestDrawCount(),stats);
+        String text=getString(R.string.performance_guest,performanceValue(s.guest))+"\n"
+            +getString(R.string.performance_producer,performanceValue(s.producer),performanceValue(s.producerIntervalMs))+"\n"
+            +getString(R.string.performance_android,performanceValue(s.draws),performanceValue(s.copies))+"\n"
+            +getString(R.string.performance_hz,performanceValue(s.callbacks),performanceValue(refreshDetector.reported()>0?refreshDetector.reported():Double.NaN))+"\n"
+            +getString(R.string.performance_cpu_gpu,performancePercent(s.cpuPercent),performancePercent(s.gpuPercent));
+        if(!text.contentEquals(performanceOverlay.getText()))performanceOverlay.setText(text);
+        if(frameWidth>0)performanceOverlay.setVisibility(View.VISIBLE);
+    }
+
     private void showFrameIfNew() {
         try {
             long info=NativeBridge.nativeFrameInfo();
@@ -1084,6 +1153,7 @@ public final class MainActivity extends AppCompatActivity {
             if(copied==0) return;
             frame.setPixels(livePixels,0,w,0,0,w,h);
             frameStamp=copied; frameWidth=w; frameHeight=h;
+            if(performanceEnabled)performanceCopies++;
             if(newBitmap) { liveFrame=frame; preview.setImageBitmap(frame); }
             preview.invalidate(); preview.setVisibility(View.VISIBLE);
             if(firstFrame && !fullscreenDesktop) scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
@@ -1267,13 +1337,14 @@ public final class MainActivity extends AppCompatActivity {
         fullscreenDesktop=true;
         savedOrientation=getRequestedOrientation();
         desktopStage=new FrameLayout(this); desktopStage.setBackgroundColor(Color.BLACK); desktopStage.setMotionEventSplittingEnabled(true);
-        homeContent.removeView(preview); homeUi.removeView(controls);
+        homeContent.removeView(guestSurface); homeUi.removeView(controls);
         if(android.os.Build.VERSION.SDK_INT>=28){
             WindowManager.LayoutParams w=getWindow().getAttributes();
             w.layoutInDisplayCutoutMode=WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
             getWindow().setAttributes(w);
         }
-        desktopStage.addView(preview,new FrameLayout.LayoutParams(-1,-1));
+        preview.setLayoutParams(new FrameLayout.LayoutParams(-1,-1));
+        desktopStage.addView(guestSurface,new FrameLayout.LayoutParams(-1,-1));
         // Keep the Android navigation gesture area active; Back opens the guest menu.
         preview.setVisibility(View.VISIBLE);
         desktopStage.addView(controls,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
@@ -1292,8 +1363,9 @@ public final class MainActivity extends AppCompatActivity {
         preview.setCursorPermitted(true);
         if(gameOverlay!=null){desktopStage.removeView(gameOverlay);gameOverlay=null;}
         fullscreenDesktop=false;
-        desktopStage.removeView(preview); desktopStage.removeView(controls);
-        homeContent.addView(preview,new LinearLayout.LayoutParams(-1,-2));
+        desktopStage.removeView(guestSurface); desktopStage.removeView(controls);
+        preview.setLayoutParams(new FrameLayout.LayoutParams(-1,-2));
+        homeContent.addView(guestSurface,new LinearLayout.LayoutParams(-1,-2));
         homeUi.addView(controls,new LinearLayout.LayoutParams(-1,-2));
         preview.setVisibility(View.GONE); preview.setImageDrawable(null);
         touchModeButton.setVisibility(View.VISIBLE);
@@ -1355,7 +1427,7 @@ public final class MainActivity extends AppCompatActivity {
             final String m=message; final Bitmap b=frame;
             runOnUiThread(()->{
                 detail.setText(m); if (b!=null) { preview.setImageBitmap(b); preview.setVisibility(View.VISIBLE); }
-                closeGuestKeyboard(); releaseInputs(); disableFastCursor(); running=false; busy=false; leaveDesktopFullscreen(); activeExe=null; refresh();
+                closeGuestKeyboard(); releaseInputs(); disableFastCursor(); running=false; busy=false; resetPerformance(); leaveDesktopFullscreen(); activeExe=null; refresh();
             });
         });
     }
