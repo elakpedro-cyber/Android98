@@ -13,7 +13,7 @@ import java.util.concurrent.*;
 
 public final class MainActivity extends Activity {
     private static final int PICK_ZIP = 98;
-    private static final int PICK_ISO = 99;
+    private static final int PICK_ISO = 99; private static final int PICK_GAME=100;
     private Button isoButton, installButton, cancelInstallButton;
     private TextView isoLabel, setupHelp;
     private ProgressBar installProgress;
@@ -40,7 +40,7 @@ public final class MainActivity extends Activity {
     private String selected;
     private List<String> executables = Collections.emptyList();
     private TextView status, detail, selection;
-    private Button importButton, chooseButton, launchButton, fullscreenLaunchButton, desktopButton, stopButton, mouseButton, smokeButton, gpuSmokeButton, d3dProbeButton;
+    private Button importButton, gameImportButton, chooseButton, launchButton, fullscreenLaunchButton, desktopButton, stopButton, mouseButton, smokeButton, gpuSmokeButton, d3dProbeButton, graphicsProbeButton;
     private ImageView preview;
     private boolean busy, running;
     private EditText guestText;
@@ -93,6 +93,8 @@ public final class MainActivity extends Activity {
         desktopButton=button("Start Windows 98",v->launchDesktop());
         desktopButton.setTextSize(19);
         ui.addView(desktopButton,new LinearLayout.LayoutParams(-1,dp(60)));
+        gameImportButton=button("Import game EXE / ZIP",v->pickGame());
+        ui.addView(gameImportButton);
         TextView intro = label("Install Windows 98 SE from your own setup ISO, or import an existing Neo98 drive. No operating system or licence is bundled. Installation files remain in private app storage.", 15);
         intro.setPadding(0,dp(12),0,dp(16)); ui.addView(intro);
         status = label("Checking native runtime…",14); ui.addView(status);
@@ -100,6 +102,8 @@ public final class MainActivity extends Activity {
         smokeButton=button("Test x86 runtime",v->cpuSmoke()); ui.addView(smokeButton);
         gpuSmokeButton=button("Test Vulkan GPU",v->gpuSmoke()); ui.addView(gpuSmokeButton);
         d3dProbeButton=button("Test Direct3D 6 hardware",v->runDirect3DTest()); ui.addView(d3dProbeButton);
+        graphicsProbeButton=button("Graphics tests: DirectDraw / D3D / OpenGL",v->chooseGraphicsProbe());
+        ui.addView(graphicsProbeButton);
         TextView installTitle=label("Windows 98 SE setup",19);
         installTitle.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
         installTitle.setPadding(0,dp(12),0,dp(6));
@@ -262,7 +266,7 @@ public final class MainActivity extends Activity {
 
     private void refresh() {
         updateScreenFlag();
-        importButton.setEnabled(!busy);
+        importButton.setEnabled(!busy); gameImportButton.setEnabled(!busy && desktopExecutable()!=null);
         isoButton.setEnabled(!busy);
         productKey.setEnabled(!busy && NativeBridge.installerAvailable());
         installButton.setEnabled(!busy && selectedIso!=null && NativeBridge.installerAvailable());
@@ -270,7 +274,7 @@ public final class MainActivity extends Activity {
         installProgress.setVisibility(installing?View.VISIBLE:View.GONE);
         smokeButton.setEnabled(!busy && NativeBridge.available());
         gpuSmokeButton.setEnabled(!busy && NativeBridge.available());
-        d3dProbeButton.setEnabled(!busy && NativeBridge.available() && desktopExecutable()!=null);
+        d3dProbeButton.setEnabled(!busy && NativeBridge.available() && desktopExecutable()!=null); graphicsProbeButton.setEnabled(!busy && NativeBridge.available() && desktopExecutable()!=null);
         if(!fullscreenDesktop) controls.setVisibility(running?View.VISIBLE:View.GONE);
         chooseButton.setEnabled(!busy && !executables.isEmpty());
         desktopButton.setEnabled(!busy && NativeBridge.available() && desktopExecutable()!=null);
@@ -308,16 +312,25 @@ public final class MainActivity extends Activity {
         });
     }
 
-    private void runDirect3DTest() {
+    private void chooseGraphicsProbe() {
         if(busy || desktopExecutable()==null) return;
-        final String path="NEO98GPU/D3D6HAL.EXE";
+        final String[] labels={"DirectDraw (video memory)","Direct3D 5 HAL","Direct3D 6 HAL","Direct3D 7 HAL (DX7+)","Direct3D 8 HAL (DX8+)","Direct3D 9 HAL (DX9+)","OpenGL 1.1 ICD"};
+        final String[] probes={"DDRAWVID.EXE","D3D5HAL.EXE","D3D6HAL.EXE","D3D7HAL.EXE","D3D8HAL.EXE","D3D9HAL.EXE","GL11ICD.EXE"};
+        new AlertDialog.Builder(this).setTitle("Guest graphics diagnostics").setItems(labels,(dialog,i)->{
+            if(i==2)runDirect3DTest();else runGraphicsProbe(probes[i],"probes/"+probes[i]);
+        }).setNegativeButton("Cancel",null).show();
+    }
+    private void runDirect3DTest() { runGraphicsProbe("D3D6HAL.EXE","D3D6HAL.EXE"); }
+    private void runGraphicsProbe(String name,String asset) {
+        if(busy || desktopExecutable()==null) return;
+        final String path="NEO98GPU/"+name;
         File test=new File(drive,path), dir=test.getParentFile();
         try {
             if(!test.getCanonicalPath().startsWith(drive.getCanonicalPath()+File.separator))
                 throw new IOException("Diagnostic path outside guest drive");
             if(!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Cannot create diagnostic folder");
             byte[] code;
-            try(InputStream in=getAssets().open("D3D6HAL.EXE"); ByteArrayOutputStream bytes=new ByteArrayOutputStream()) {
+            try(InputStream in=getAssets().open(asset); ByteArrayOutputStream bytes=new ByteArrayOutputStream()) {
                 byte[] buf=new byte[8192]; int n;
                 while((n=in.read(buf))!=-1) { bytes.write(buf,0,n); if(bytes.size()>1024*1024) throw new IOException("Diagnostic too large"); }
                 code=bytes.toByteArray();
@@ -328,7 +341,7 @@ public final class MainActivity extends Activity {
                     for(byte value:code) if(in.read()!=(value&255)) throw new IOException("Existing diagnostic has different contents");
                 }
             } else {
-                File pending=File.createTempFile("D3D6HAL-",".tmp",dir);
+                File pending=File.createTempFile("PROBE-",".tmp",dir);
                 try {
                     try(OutputStream out=new FileOutputStream(pending)){out.write(code);}
                     if(test.exists() || !pending.renameTo(test)) throw new IOException("Cannot safely install diagnostic");
@@ -336,7 +349,7 @@ public final class MainActivity extends Activity {
             }
             executables=GuestImport.listExecutables(drive);
             launchExecutable(path,true);
-        } catch(IOException e) { detail.setText("Direct3D test unavailable: "+e.getMessage()); }
+        } catch(IOException e) { detail.setText("Graphics test unavailable: "+e.getMessage()); }
     }
 
     private void pickIso() {
@@ -419,6 +432,39 @@ public final class MainActivity extends Activity {
         });
     }
 
+    private void pickGame() {
+        Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE); i.setType("*/*");
+        startActivityForResult(i,PICK_GAME);
+    }
+
+    private void importGame(Uri uri) {
+        busy=true;refresh();detail.setText("Importing game files into C:/GAMES.");
+        worker.execute(()->{
+            File stage=new File(getFilesDir(),"import-"+UUID.randomUUID());
+            String msg;
+            try {
+                String name=null;
+                try(android.database.Cursor cursor=getContentResolver().query(uri,new String[]{android.provider.OpenableColumns.DISPLAY_NAME},null,null,null)) {
+                    if(cursor!=null&&cursor.moveToFirst())name=cursor.getString(0);
+                }
+                try(InputStream in=getContentResolver().openInputStream(uri)) {
+                    if(in==null)throw new IOException("Cannot open selected document");
+                    File game=GameImport.install(in,name,drive,stage,(count,bytes)->runOnUiThread(()->detail.setText("Importing: "+bytes/(1024*1024)+" MiB")));
+                    executables=GuestImport.listExecutables(drive);
+                    List<String> programs=GuestImport.listExecutables(game);
+                    if(programs.size()==1){
+                        selected=game.getAbsolutePath().substring(drive.getAbsolutePath().length()+1).replace((char)92,'/')+"/"+programs.get(0);
+                        getPreferences(MODE_PRIVATE).edit().putString("exe",selected).apply();
+                    }
+                    msg="Imported game into C:/GAMES/"+game.getName()+". "+programs.size()+" EXE files. Select and run its executable.";
+                }
+            } catch(Exception e){msg="Game import failed: "+e.getMessage();}
+            final String result=msg;
+            runOnUiThread(()->{busy=false;refresh();detail.setText(result);});
+        });
+    }
+
     private void pickZip() {
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
@@ -438,7 +484,7 @@ public final class MainActivity extends Activity {
             } catch(Exception ignored) {}
             isoLabel.setText(name);
             refresh();
-        } else if(request==PICK_ZIP) importZip(data.getData());
+        } else if(request==PICK_ZIP) importZip(data.getData()); else if(request==PICK_GAME) importGame(data.getData());
     }
 
     private void importZip(Uri uri) {

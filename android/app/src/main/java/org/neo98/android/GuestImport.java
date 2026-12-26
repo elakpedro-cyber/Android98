@@ -13,12 +13,15 @@ final class GuestImport {
     private GuestImport() {}
 
     static File extract(InputStream source, File staging, Progress progress) throws IOException {
-        return extractArchive(source,staging,progress,true);
+        return extractArchive(source,staging,progress,true,true);
     }
     static File extractToolkit(InputStream source,File staging,Progress progress) throws IOException {
-        return extractArchive(source,staging,progress,false);
+        return extractArchive(source,staging,progress,false,false);
     }
-    private static File extractArchive(InputStream source, File staging, Progress progress, boolean windowsTree) throws IOException {
+    static File extractGame(InputStream source,File staging,Progress progress) throws IOException {
+        return extractArchive(source,staging,progress,false,true);
+    }
+    private static File extractArchive(InputStream source, File staging, Progress progress, boolean windowsTree, boolean caseInsensitive) throws IOException {
         if (staging.exists() || !staging.mkdirs()) throw new IOException("Cannot create a new staging directory");
         String prefix = staging.getCanonicalPath() + File.separator;
         long total = 0;
@@ -41,12 +44,12 @@ final class GuestImport {
                     if (part.isEmpty() || part.equals(".") || part.equals("..") || part.length() > 255)
                         throw new IOException("Unsafe ZIP path: " + name);
                     partial = partial.isEmpty() ? part : partial + "/" + part;
-                    String prior = spellings.putIfAbsent(windowsTree?partial.toLowerCase(Locale.ROOT):partial, partial);
+                    String prior = spellings.putIfAbsent(caseInsensitive?partial.toLowerCase(Locale.ROOT):partial, partial);
                     if (prior != null && !prior.equals(partial)) throw new IOException("Case-conflicting ZIP path: " + name);
                 }
                 File dest = new File(staging, name);
                 if (!dest.getCanonicalPath().startsWith(prefix)) throw new IOException("ZIP path escapes staging");
-                if (!entries.add(windowsTree?name.toLowerCase(Locale.ROOT):name)) throw new IOException("Duplicate ZIP path: " + name);
+                if (!entries.add(caseInsensitive?name.toLowerCase(Locale.ROOT):name)) throw new IOException("Duplicate ZIP path: " + name);
                 if (e.isDirectory()) {
                     if (zip.read() != -1) throw new IOException("ZIP directory contains data");
                     if (!dest.isDirectory() && !dest.mkdirs()) throw new IOException("Cannot create " + name);

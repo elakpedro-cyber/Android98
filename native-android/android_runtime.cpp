@@ -89,6 +89,10 @@ static int Run(const char *drive_c, const char *guest_exe, const char *output_di
     }
     LinuxHost::Options options;
     options.exe = executable;
+    if (strcasecmp(executable.c_str(), "C:\\WINDOWS\\EXPLORER.EXE")) {
+        const auto slash = executable.find_last_of((char)92);
+        if (slash != std::string::npos) options.directory = executable.substr(0, slash == 2 ? 3 : slash);
+    }
     options.offline = true;
     options.microphone = false;
     options.quiet = true;

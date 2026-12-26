@@ -4,6 +4,7 @@ param(
     [string]$JdkDir,
     [string]$InstallerAsset,
     [string]$GraphicsProbeAsset,
+    [string]$GraphicsProbesDir,
     [string]$OutputApk
 )
 $ErrorActionPreference = 'Stop'
@@ -94,6 +95,13 @@ try {
     }
     if ($GraphicsProbeAsset) {
         [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($z,(Resolve-Path -LiteralPath $GraphicsProbeAsset).Path,'assets/D3D6HAL.EXE',[IO.Compression.CompressionLevel]::Optimal) | Out-Null
+    }
+    if ($GraphicsProbesDir) {
+        foreach ($name in @('DDRAWVID.EXE','D3D5HAL.EXE','D3D7HAL.EXE','D3D8HAL.EXE','D3D9HAL.EXE','GL11ICD.EXE')) {
+            $probe=Join-Path $GraphicsProbesDir $name
+            if(!(Test-Path -LiteralPath $probe -PathType Leaf)){throw "Required probe missing: $name"}
+            [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($z,(Resolve-Path -LiteralPath $probe).Path,('assets/probes/'+$name),[IO.Compression.CompressionLevel]::Optimal) | Out-Null
+        }
     }
     foreach ($library in $nativeLibraries) {
         [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($z,$library.FullName,('lib/arm64-v8a/'+$library.Name),[IO.Compression.CompressionLevel]::NoCompression) | Out-Null
