@@ -1,0 +1,32 @@
+package org.neo98.android;
+
+final class NativeBridge {
+    private static Throwable loadError;
+    static {
+        try { System.loadLibrary("neo98_android"); }
+        catch (Throwable e) { loadError = e; }
+    }
+    static boolean available() { return loadError == null; }
+    static String failure() { return loadError == null ? "" : loadError.toString(); }
+    static boolean installerAvailable() {
+        if (!available()) return false;
+        try { return nativeInstallerAvailable(); } catch (LinkageError e) { return false; }
+    }
+    static native boolean nativeInstallerAvailable();
+    static native boolean nativeConfigureInstaller(String toolkitRoot,String nativeLibraryDir);
+    static native int nativeInstall(String isoPath,String destinationDrive,String productKey,String outputDir);
+    static native String nativeInstallStatus();
+    static native void nativeCancelInstall();
+    static native String nativeStatus();
+    static native int nativeCpuSmoke();
+    static native int nativeRunInteractive(String driveC, String guestExe, String outputDir);
+    static native void nativeStop();
+    static native void nativePointer(int x, int y, int buttons);
+    static native void nativeKey(int vk, int character, boolean down);
+    static native int nativeRun(String driveC, String guestExe, String outputDir);
+}
+
+
+
+
+

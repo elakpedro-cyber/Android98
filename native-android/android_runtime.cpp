@@ -1,0 +1,218 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#include "host_windows_data.h"
+#include "host_windows_state_data.h"
+#define private public
+#include "x86_app.h"
+#undef private
+#include "linux_session.h"
+#include <android/log.h>
+#include <jni.h>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <chrono>
+#include <atomic>
+#include <deque>
+
+namespace {
+std::mutex run_mutex, status_mutex, input_mutex;
+std::atomic<bool> interactive_active{false}, stop_requested{false};
+struct InputEvent { enum Kind {Pointer, Key} kind; int a, b, c; };
+std::deque<InputEvent> input_queue;
+struct InteractiveGuard {
+    explicit InteractiveGuard(bool active) {
+        std::lock_guard<std::mutex> lock(input_mutex);
+        input_queue.clear(); stop_requested = false; interactive_active = active;
+    }
+    ~InteractiveGuard() {
+        std::lock_guard<std::mutex> lock(input_mutex);
+        interactive_active = false; input_queue.clear();
+    }
+};
+void Queue(InputEvent event)
+{
+    std::lock_guard<std::mutex> lock(input_mutex);
+    if (!interactive_active) return;
+    // Keep button transitions and key events; coalesce adjacent pointer moves.
+    if (event.kind == InputEvent::Pointer && !input_queue.empty() &&
+        input_queue.back().kind == InputEvent::Pointer && input_queue.back().c == event.c)
+        input_queue.back() = event;
+    else if (input_queue.size() < 1024)
+        input_queue.push_back(event);
+}
+void DrainInput(X86::Application &app)
+{
+    std::deque<InputEvent> pending;
+    { std::lock_guard<std::mutex> lock(input_mutex); pending.swap(input_queue); }
+    for (const auto &event : pending)
+    {
+        if (event.kind == InputEvent::Pointer) {
+            int width, height; User::PixelsSize(width, height);
+            if (width > 0 && height > 0)
+                app.MouseButtons(std::clamp(event.a, 0, width - 1), std::clamp(event.b, 0, height - 1), event.c & 7);
+        } else app.RawKey(static_cast<unsigned>(event.a), static_cast<unsigned>(event.b), event.c != 0);
+    }
+}
+std::string status = "Neo98 Android ARM64 / Unicorn (ready)";
+std::string loaded_root;
+void SetStatus(const std::string &text)
+{
+    std::lock_guard<std::mutex> lock(status_mutex);
+    status = text;
+    __android_log_print(ANDROID_LOG_INFO, "Neo98", "%s", text.c_str());
+}
+struct JavaString
+{
+    JNIEnv *env; jstring str; const char *text;
+    JavaString(JNIEnv *e, jstring s) : env(e), str(s), text(s ? e->GetStringUTFChars(s, nullptr) : nullptr) {}
+    ~JavaString() { if (text) env->ReleaseStringUTFChars(str, text); }
+};
+}
+static int Run(const char *drive_c, const char *guest_exe, const char *output_dir, bool interactive)
+{
+    std::unique_lock<std::mutex> lock(run_mutex, std::try_to_lock);
+    if (!lock.owns_lock()) return 3;
+    if (!drive_c || !*drive_c || !guest_exe || !*guest_exe || !output_dir || !*output_dir)
+    { SetStatus("Drive, guest executable, and output directory are required"); return 2; }
+    InteractiveGuard guard(interactive);
+    setenv("NEO98_CPU", "unicorn", 1);
+    std::string executable(guest_exe), root(drive_c), output(output_dir);
+    if (executable.size() < 3 || executable[1] != ':')
+    { SetStatus("Use a Windows guest path such as C:\\WINDOWS\\EXPLORER.EXE"); return 2; }
+    // Upstream registry state is process-wide. Never reuse it for a different drive.
+    root = HostSingle::Base(root);
+    if (!loaded_root.empty() && loaded_root != root) {
+        SetStatus("Switching Drive C requires restarting the Neo98 app process"); return 2;
+    }
+    LinuxHost::Options options;
+    options.exe = executable;
+    options.offline = true;
+    options.microphone = false;
+    options.quiet = true;
+    options.printer = output + "/print";
+    options.reports = output + "/crash-reports";
+    std::string registry = root + ".registry", screenshot = output + "/frame.png";
+    std::vector<std::string> args = {"neo98-android", "--drive-c", root, "--registry", registry};
+    std::vector<char *> argv;
+    for (auto &arg : args) argv.push_back(arg.data());
+    SetStatus("Loading Windows runtime data and starting guest");
+    struct FlushRegistry { ~FlushRegistry() { Registry::Flush(); } } flush_registry;
+    LinuxHost::Session session(static_cast<int>(argv.size()), argv.data(), options);
+    if (!session.Start())
+    {
+        if (session.app) loaded_root = root;
+        const std::string error = session.startup_error.empty() ?
+            session.app ? session.app->Error() : "Could not open drive or load Windows 98 SE runtime data" :
+            session.startup_error;
+        SetStatus("Guest startup failed: " + error);
+        return 1;
+    }
+    loaded_root = root;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+    auto next_frame = std::chrono::steady_clock::now();
+    auto capture = [&]() {
+        const std::string temporary = output + "/.frame.tmp.png";
+        if (!session.Screenshot(temporary)) return false;
+        if (rename(temporary.c_str(), screenshot.c_str()) != 0) { remove(temporary.c_str()); return false; }
+        return true;
+    };
+    if (interactive) SetStatus("Guest started; interactive software-frame runtime");
+    while (!session.Finished() && !stop_requested && (interactive || std::chrono::steady_clock::now() < deadline))
+    {
+        if (interactive) DrainInput(*session.app);
+        session.app->Pump(8);
+        if (interactive && std::chrono::steady_clock::now() >= next_frame) {
+            if (!capture()) { SetStatus("Frame capture failed; stopping guest"); return 1; }
+            next_frame = std::chrono::steady_clock::now() + std::chrono::milliseconds(200);
+        }
+        if (X86::Application::SessionWaitingForInput()) {
+            if (!interactive && User::LiveWindows()) break;
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+    }
+    session.Describe();
+    if (session.app->Status() == X86::Application::Failed || X86::Application::FailedChildren())
+    { SetStatus(std::string("Guest failed: ") + session.app->Error()); return 1; }
+    if (!capture())
+    { SetStatus("Guest ran but frame.png could not be written"); return 1; }
+    const std::string details = " (calls=" + std::to_string(session.app->ApiCalls()) +
+        ", windows=" + std::to_string(User::LiveWindows()) + ")";
+    if (stop_requested) { SetStatus("Guest stopped by host" + details); return 0; }
+    if (session.Finished()) {
+        int result = session.Result(); SetStatus("Guest exited with code " + std::to_string(result) + details); return result;
+    }
+    if (X86::Application::SessionWaitingForInput() && User::LiveWindows()) {
+        SetStatus("Guest reached input wait; frame.png captured" + details); return 0;
+    }
+    SetStatus("Guest reached 30-second observation limit; frame.png captured" + details);
+    return 124;
+}
+extern "C" int neo98_android_run(const char *drive_c, const char *guest_exe, const char *output_dir)
+{
+    return Run(drive_c, guest_exe, output_dir, false);
+}
+extern "C" int neo98_android_cpu_smoke()
+{
+    std::unique_lock<std::mutex> lock(run_mutex, std::try_to_lock);
+    if (!lock.owns_lock()) return 3;
+    X86::Cpu *raw = nullptr;
+    unsigned error = X86::CreateCpu(X86::CpuBackend::Unicorn, raw, "Android native smoke");
+    std::unique_ptr<X86::Cpu> cpu(raw);
+    constexpr unsigned address = 0x10000;
+    // mov eax, 0x1234; add eax, 0x4321; nop
+    const unsigned char code[] = {0xb8, 0x34, 0x12, 0, 0, 0x05, 0x21, 0x43, 0, 0, 0x90};
+    unsigned result = 0;
+    if (!error && !cpu) error = X86::CpuError::Arch;
+    if (!error) error = cpu->Map(address, 0x10000, X86::Prot::All);
+    if (!error) error = cpu->Write(address, code, sizeof code);
+    if (!error) error = cpu->Run(address, address + sizeof code);
+    if (!error) error = cpu->Get(X86::Reg::Eax, result);
+    if (error || result != 0x5555) {
+        SetStatus("Unicorn native x86 smoke failed: error=" + std::to_string(error) +
+                  ", EAX=" + std::to_string(result)); return 1;
+    }
+    SetStatus("Unicorn native x86 smoke passed: EAX=0x5555");
+    return 0;
+}
+extern "C" const char *neo98_android_status()
+{
+    thread_local std::string copy;
+    std::lock_guard<std::mutex> lock(status_mutex);
+    copy = status;
+    return copy.c_str();
+}
+extern "C" JNIEXPORT jint JNICALL Java_org_neo98_android_NativeBridge_nativeRun(
+    JNIEnv *env, jobject, jstring drive, jstring exe, jstring output)
+{
+    JavaString a(env, drive), b(env, exe), c(env, output);
+    return neo98_android_run(a.text, b.text, c.text);
+}
+extern "C" JNIEXPORT jstring JNICALL Java_org_neo98_android_NativeBridge_nativeStatus(JNIEnv *env, jobject)
+{
+    return env->NewStringUTF(neo98_android_status());
+}
+
+extern "C" JNIEXPORT jint JNICALL Java_org_neo98_android_NativeBridge_nativeRunInteractive(
+    JNIEnv *env, jobject, jstring drive, jstring exe, jstring output)
+{
+    JavaString a(env, drive), b(env, exe), c(env, output);
+    return Run(a.text, b.text, c.text, true);
+}
+extern "C" JNIEXPORT void JNICALL Java_org_neo98_android_NativeBridge_nativeStop(JNIEnv *, jobject)
+{
+    stop_requested = true;
+}
+extern "C" JNIEXPORT void JNICALL Java_org_neo98_android_NativeBridge_nativePointer(
+    JNIEnv *, jobject, jint x, jint y, jint buttons)
+{
+    Queue({InputEvent::Pointer, x, y, buttons});
+}
+extern "C" JNIEXPORT void JNICALL Java_org_neo98_android_NativeBridge_nativeKey(
+    JNIEnv *, jobject, jint vk, jint character, jboolean down)
+{
+    Queue({InputEvent::Key, vk, character, down ? 1 : 0});
+}
+extern "C" JNIEXPORT jint JNICALL Java_org_neo98_android_NativeBridge_nativeCpuSmoke(JNIEnv *, jobject)
+{
+    return neo98_android_cpu_smoke();
+}

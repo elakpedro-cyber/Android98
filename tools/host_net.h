@@ -46,6 +46,9 @@
 #include <vector>
 #if defined(__linux__)
 #include <linux/if_link.h>
+#ifdef __ANDROID__
+#include <linux/sockios.h>
+#endif
 #endif
 #if defined(__APPLE__)
 #include <net/if_dl.h>
@@ -378,8 +381,14 @@ class PosixSockets : public NetHost::Sockets
     }
     int AtMark(int id) override
     {
+#ifdef __ANDROID__
+        int mark = 0;
+        if (ioctl(Fd(id), SIOCATMARK, &mark) < 0) return -Map(errno);
+        return mark;
+#else
         const int r = sockatmark(Fd(id));
         return r < 0 ? -Map(errno) : r;
+#endif
     }
     U Poll(int id) override
     {

@@ -1,0 +1,529 @@
+package org.neo98.android;
+
+import android.app.*;
+import android.content.*;
+import android.graphics.*;
+import android.net.Uri;
+import android.os.Bundle;
+import android.view.*;
+import android.widget.*;
+import java.io.*;
+import java.util.*;
+import java.util.concurrent.*;
+
+public final class MainActivity extends Activity {
+    private static final int PICK_ZIP = 98;
+    private static final int PICK_ISO = 99;
+    private Button isoButton, installButton, cancelInstallButton;
+    private TextView isoLabel, setupHelp;
+    private ProgressBar installProgress;
+    private EditText productKey;
+    private Uri selectedIso;
+    private boolean installing, preflighting, visible;
+    private volatile boolean backendInstalling;
+    private final java.util.concurrent.atomic.AtomicBoolean cancelRequested=new java.util.concurrent.atomic.AtomicBoolean();
+    private final Runnable pollInstall=new Runnable() {
+        @Override public void run() {
+            if(!installing) return;
+            if(backendInstalling) {
+                try {
+                    String state=IsoImport.redact(NativeBridge.nativeInstallStatus());
+                    if(!state.isEmpty() && !cancelRequested.get()) detail.setText(state);
+                } catch(Throwable ignored) {}
+            }
+            frameHandler.postDelayed(this,500);
+        }
+    };
+    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private File drive, output;
+    private DriveStore driveStore;
+    private String selected;
+    private List<String> executables = Collections.emptyList();
+    private TextView status, detail, selection;
+    private Button importButton, chooseButton, launchButton, stopButton, mouseButton, smokeButton;
+    private ImageView preview;
+    private boolean busy, running;
+    private EditText guestText;
+    private LinearLayout controls;
+    private int mouseMode=1, pointerButtons=0, frameWidth=0, frameHeight=0;
+    private long frameStamp=0;
+    private final android.os.Handler frameHandler=new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable pollFrame=new Runnable() {
+        @Override public void run() {
+            if (!running) return;
+            showFrameIfNew();
+            try { String state=NativeBridge.nativeStatus(); if (state!=null && !state.isEmpty() && stopButton.isEnabled()) detail.setText(state); } catch(Throwable ignored) {}
+            frameHandler.postDelayed(this,200);
+        }
+    };
+
+    int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+    private TextView label(String text, int size) {
+        TextView t = new TextView(this); t.setText(text); t.setTextSize(size); t.setTextColor(0xff222222);
+        return t;
+    }
+    private Button button(String text, View.OnClickListener listener) {
+        Button b = new Button(this); b.setText(text); b.setAllCaps(false); b.setOnClickListener(listener); return b;
+    }
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state);
+        drive = new File(getFilesDir(), "drive_c");
+        driveStore=new DriveStore(getFilesDir());
+        output = new File(getFilesDir(), "run_output");
+        selected = getPreferences(MODE_PRIVATE).getString("exe", null);
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout ui = new LinearLayout(this); ui.setOrientation(LinearLayout.VERTICAL); ui.setPadding(dp(22),dp(28),dp(22),dp(28));
+        ui.setBackgroundColor(0xfff1f0ed);
+        scroll.addView(ui); setContentView(scroll);
+        scroll.setOnApplyWindowInsetsListener((view, insets) -> {
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets bars = insets.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout());
+                view.setPadding(bars.left,bars.top,bars.right,bars.bottom);
+            }
+            return insets;
+        });
+        TextView title = label("Neo98  /  Android ARM64", 25); title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        ui.addView(title);
+        TextView intro = label("Install Windows 98 SE from your own setup ISO, or import an existing Neo98 drive. No operating system or licence is bundled. Installation files remain in private app storage.", 15);
+        intro.setPadding(0,dp(12),0,dp(16)); ui.addView(intro);
+        status = label("Checking native runtime…",14); ui.addView(status);
+        detail = label("",13); detail.setTextIsSelectable(true); detail.setPadding(0,dp(8),0,dp(14)); ui.addView(detail);
+        smokeButton=button("Test x86 runtime",v->cpuSmoke()); ui.addView(smokeButton);
+        TextView installTitle=label("Windows 98 SE setup",19);
+        installTitle.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        installTitle.setPadding(0,dp(12),0,dp(6));
+        ui.addView(installTitle);
+        isoButton=button("1   Choose Windows 98 SE ISO",v->pickIso()); ui.addView(isoButton);
+        isoLabel=label("No ISO selected.",13); ui.addView(isoLabel);
+        productKey=new EditText(this);
+        productKey.setHint("XXXXX-XXXXX-XXXXX-XXXXX-XXXXX");
+        productKey.setSingleLine(true);
+        productKey.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        productKey.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        productKey.setSaveEnabled(false);
+        productKey.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        productKey.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(40)});
+        ui.addView(productKey);
+        installButton=button("2   Install Windows 98",v->startInstall()); ui.addView(installButton);
+        cancelInstallButton=button("Cancel installation",v->cancelInstall()); ui.addView(cancelInstallButton);
+        installProgress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal); installProgress.setIndeterminate(true); ui.addView(installProgress);
+        setupHelp=label(NativeBridge.installerAvailable() ?
+            "Use your own compatible Windows 98 SE ISO and genuine product key. The key is not saved by Neo98's Android UI." :
+            "Direct ISO setup is not available in this native build. An existing prepared Neo98 drive ZIP can still be imported below.",13);
+        setupHelp.setPadding(0,dp(6),0,dp(12)); ui.addView(setupHelp);
+        importButton = button("Advanced: import prepared Neo98 ZIP", v -> pickZip()); ui.addView(importButton);
+        TextView help = label("ZIP contents: a drive C tree prepared by Neo98, including its .neo98-index and WINDOWS directories. The previous drive is kept until import succeeds.",13);
+        help.setPadding(0,dp(6),0,dp(14)); ui.addView(help);
+        chooseButton = button("2   Select guest EXE",v -> chooseExecutable()); ui.addView(chooseButton);
+        selection = label("",14); selection.setPadding(0,dp(6),0,dp(12)); ui.addView(selection);
+        launchButton = button("3   Run guest EXE",v -> launch()); ui.addView(launchButton);
+        TextView hint = label("Experimental guest runtime. Rendering and input are limited to supported guest programs. Touch the frame to click or drag; switch the mouse button for right click. No audio or full hardware emulation is promised.",13);
+        hint.setPadding(0,dp(6),0,dp(14)); ui.addView(hint);
+        preview = new ImageView(this); preview.setAdjustViewBounds(true); preview.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        preview.setBackgroundColor(0xff141414); preview.setVisibility(View.GONE);
+        ui.addView(preview,new LinearLayout.LayoutParams(-1,-2));
+        preview.setOnTouchListener((view,event)->onGuestPointer(event));
+        controls=new LinearLayout(this); controls.setOrientation(LinearLayout.VERTICAL); controls.setVisibility(View.GONE);
+        ui.addView(controls);
+        LinearLayout row=new LinearLayout(this);
+        stopButton=button("Stop guest",v->{
+            try { NativeBridge.nativeStop(); detail.setText("Stopping guest…"); }
+            catch (Throwable e) { detail.setText("Stop failed: "+e); }
+        });
+        mouseButton=button("Mouse: Left",v->{
+            mouseMode=mouseMode==1?2:1; mouseButton.setText(mouseMode==1?"Mouse: Left":"Mouse: Right");
+        });
+        row.addView(stopButton,new LinearLayout.LayoutParams(0,-2,1));
+        row.addView(mouseButton,new LinearLayout.LayoutParams(0,-2,1));
+        controls.addView(row);
+        guestText=new EditText(this);
+        guestText.setSingleLine(true); guestText.setHint("Type into guest");
+        guestText.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        controls.addView(guestText);
+        guestText.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s,int start,int count,int after) {}
+            public void onTextChanged(CharSequence s,int start,int before,int count) {}
+            public void afterTextChanged(android.text.Editable s) {
+                if (s.length()==0) return;
+                String typed=s.toString();
+                s.clear();
+                for (int i=0;i<typed.length();i++) {
+                    int ch=typed.charAt(i);
+                    int vk=GuestInput.printableVk(ch);
+                    sendKey(vk,ch);
+                }
+            }
+        });
+        guestText.setOnEditorActionListener((v,action,event)->{sendKey(13,13);return true;});
+        addVirtualKeys(new String[]{"Esc","Tab","Enter","Backspace"},new int[]{27,9,13,8});
+        addVirtualKeys(new String[]{"Left","Up","Down","Right"},new int[]{37,38,40,39});
+        status.setText(NativeBridge.available() ? "ARM64 native runtime library loaded." : "Native runtime unavailable.");
+        detail.setText(NativeBridge.available() ? "" : NativeBridge.failure());
+        restoreAndScan();
+    }
+
+    private void updateScreenFlag() {
+        if(visible && (installing || preflighting)) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
+    @Override protected void onResume() {
+        super.onResume(); visible=true; updateScreenFlag();
+    }
+    @Override protected void onPause() {
+        visible=false; updateScreenFlag(); super.onPause();
+    }
+
+    @Override public void onBackPressed() {
+        if (busy) { Toast.makeText(this,"Wait for the current operation to finish.", Toast.LENGTH_SHORT).show(); return; }
+        super.onBackPressed();
+    }
+
+    @Override protected void onDestroy() {
+        frameHandler.removeCallbacks(pollInstall);
+        if (installing) cancelInstall();
+        frameHandler.removeCallbacks(pollFrame);
+        if (running) { try { NativeBridge.nativeStop(); } catch(Throwable ignored) {} }
+        super.onDestroy();
+        worker.shutdown();
+    }
+
+    private void configureInstallerToolkit() {
+        if(!NativeBridge.available()) return;
+        File apk=new File(getApplicationInfo().sourceDir);
+        File toolkit=new File(getFilesDir(),"installer-toolkit-"+apk.lastModified()+"-"+apk.length());
+        File stage=new File(getFilesDir(),"toolkit-"+UUID.randomUUID());
+        try {
+            if(!toolkit.isDirectory()) {
+                InputStream asset;
+                try { asset=getAssets().open("neo98-installer.zip"); }
+                catch(FileNotFoundException absent) { return; }
+                try(InputStream in=asset) {
+                    GuestImport.extractToolkit(in,stage,(count,bytes)->runOnUiThread(()->detail.setText("Preparing installer toolkit: "+bytes/(1024*1024)+" MiB")));
+                }
+                if(!stage.renameTo(toolkit)) throw new IOException("Cannot prepare installer toolkit");
+            }
+            runOnUiThread(()->detail.setText("Checking installer dependencies and QEMU boot…"));
+            if(!NativeBridge.nativeConfigureInstaller(toolkit.getAbsolutePath(),getApplicationInfo().nativeLibraryDir)) {
+                String message=IsoImport.redact(NativeBridge.nativeInstallStatus());
+                if(!message.isEmpty()) runOnUiThread(()->detail.setText(message));
+            } else {
+                runOnUiThread(()->detail.setText(IsoImport.redact(NativeBridge.nativeInstallStatus())));
+                File[] old=getFilesDir().listFiles((d,n)->n.startsWith("installer-toolkit-") && !n.equals(toolkit.getName()));
+                if(old!=null) for(File prior:old) try { GuestImport.deleteTree(prior); } catch(IOException ignored) {}
+            }
+        } catch(Throwable e) {
+            runOnUiThread(()->detail.setText("Installer unavailable: "+IsoImport.redact(e.toString())));
+        } finally {
+            try { if(stage.exists()) GuestImport.deleteTree(stage); } catch(IOException ignored) {}
+        }
+    }
+
+    private void restoreAndScan() {
+        busy = true; preflighting=true; refresh();
+        worker.execute(() -> {
+            String error = null;
+            try {
+                driveStore.recover();
+                executables = GuestImport.isPreparedTree(drive) ? GuestImport.listExecutables(drive) : Collections.emptyList();
+                File[] orphanStages = getFilesDir().listFiles((d,n)->n.matches("((import|setup|toolkit)-[0-9a-fA-F-]{36}|setup-[0-9a-fA-F]{8})(\\.registry)?"));
+                if (orphanStages != null) for (File orphan : orphanStages) GuestImport.deleteTree(orphan);
+                configureInstallerToolkit();
+            } catch (Exception e) { error = e.toString(); }
+            final String finalError=error;
+            runOnUiThread(() -> {
+                if (finalError != null) detail.setText(finalError);
+                setupHelp.setText(NativeBridge.installerAvailable() ?
+                    "Use your own compatible Windows 98 SE ISO and genuine product key. The key is not saved by Neo98's Android UI." :
+                    "Direct ISO setup is not available in this native build. A prepared Neo98 drive ZIP can still be imported below.");
+                busy=false; preflighting=false; refresh();
+            });
+        });
+    }
+
+    private void refresh() {
+        updateScreenFlag();
+        importButton.setEnabled(!busy);
+        isoButton.setEnabled(!busy);
+        productKey.setEnabled(!busy && NativeBridge.installerAvailable());
+        installButton.setEnabled(!busy && selectedIso!=null && NativeBridge.installerAvailable());
+        cancelInstallButton.setVisibility(installing?View.VISIBLE:View.GONE);
+        installProgress.setVisibility(installing?View.VISIBLE:View.GONE);
+        smokeButton.setEnabled(!busy && NativeBridge.available());
+        controls.setVisibility(running?View.VISIBLE:View.GONE);
+        chooseButton.setEnabled(!busy && !executables.isEmpty());
+        boolean valid = selected != null && executables.contains(selected);
+        launchButton.setEnabled(!busy && valid && NativeBridge.available());
+        if (valid) selection.setText("C:\\" + selected.replace('/','\\'));
+        else selection.setText(GuestImport.isPreparedTree(drive) ? executables.size()+" EXE files found" : "No prepared Windows drive installed");
+    }
+
+    private void cpuSmoke() {
+        if (busy || !NativeBridge.available()) return;
+        busy=true; refresh(); detail.setText("Executing x86 CPU diagnostic…");
+        worker.execute(()->{
+            String result;
+            try {
+                int code=NativeBridge.nativeCpuSmoke();
+                result="x86 CPU diagnostic returned "+code+".\n"+NativeBridge.nativeStatus();
+            } catch(Throwable e) { result="CPU diagnostic failed: "+e; }
+            final String message=result;
+            runOnUiThread(()->{ detail.setText(message); busy=false; refresh(); });
+        });
+    }
+
+    private void pickIso() {
+        Intent request=new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        request.addCategory(Intent.CATEGORY_OPENABLE);
+        request.setType("*/*");
+        startActivityForResult(request,PICK_ISO);
+    }
+
+    private void cancelInstall() {
+        if(!installing) return;
+        cancelRequested.set(true);
+        detail.setText("Canceling installation…");
+        if(backendInstalling) {
+            try { NativeBridge.nativeCancelInstall(); } catch(Throwable ignored) {}
+        }
+    }
+
+    private void startInstall() {
+        if(busy || selectedIso==null || !NativeBridge.installerAvailable()) return;
+        final String key=IsoImport.normalizeKey(productKey.getText());
+        if(key==null) {
+            productKey.setError("Enter a 25-character Windows product key.");
+            return;
+        }
+        productKey.setText("");
+        productKey.clearFocus();
+        android.view.inputmethod.InputMethodManager keyboard=(android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);
+        if(keyboard!=null) keyboard.hideSoftInputFromWindow(productKey.getWindowToken(),0);
+        final Uri source=selectedIso;
+        busy=true; installing=true; backendInstalling=false; cancelRequested.set(false); refresh();
+        detail.setText("Copying ISO into private app storage…");
+        frameHandler.postDelayed(pollInstall,500);
+        worker.execute(()->{
+            File stage=new File(getFilesDir(),"setup-"+UUID.randomUUID().toString().substring(0,8));
+
+            File dest=new File(stage,"drive_c");
+            File iso=new File(stage,"setup.iso");
+            File logDir=new File(stage,"o");
+            boolean promoted=false;
+            String error=null;
+            try {
+                if(!stage.mkdirs() || !logDir.mkdirs()) throw new IOException("Cannot create private installer staging");
+                InputStream in=getContentResolver().openInputStream(source);
+                if(in==null) throw new IOException("Cannot open selected ISO");
+                IsoImport.copy(in,iso,cancelRequested,(bytes)->runOnUiThread(()->{
+                    if(!cancelRequested.get()) detail.setText("Copying ISO: "+bytes/(1024*1024)+" MiB");
+                }));
+                if(cancelRequested.get()) throw new InterruptedIOException("Installation canceled");
+                backendInstalling=true;
+                if(cancelRequested.get()) throw new InterruptedIOException("Installation canceled");
+                int result=NativeBridge.nativeInstall(iso.getAbsolutePath(),dest.getAbsolutePath(),key,logDir.getAbsolutePath());
+                backendInstalling=false;
+                if(cancelRequested.get()) throw new InterruptedIOException("Installation canceled");
+                if(result!=0) throw new IOException("Installer returned "+result+". "+IsoImport.redact(NativeBridge.nativeInstallStatus()));
+                if(!GuestImport.isPreparedTree(dest)) throw new IOException("Installer finished without a prepared Neo98 drive");
+                List<String> installed=GuestImport.listExecutables(dest);
+                if(installed.isEmpty()) throw new IOException("Installer produced no guest EXE files");
+                File newJournal=new File(stage,"drive_c.registry");
+                if(!newJournal.isFile()) throw new IOException("Installer produced no registry journal");
+                driveStore.promote(dest,newJournal);
+                promoted=true;
+                executables=installed;
+                selected=null;
+                getPreferences(MODE_PRIVATE).edit().remove("exe").apply();
+            } catch(Throwable e) { error=IsoImport.redact(e.toString()); }
+            finally {
+                backendInstalling=false;
+                try { if(stage.exists()) GuestImport.deleteTree(stage); } catch(IOException e) { if(error==null) error="Installer cleanup: "+IsoImport.redact(e.toString()); }
+
+            }
+            final String message=error;
+            final boolean installed=promoted;
+            runOnUiThread(()->{
+                busy=false; installing=false; backendInstalling=false;
+                frameHandler.removeCallbacks(pollInstall); refresh();
+                if(installed) detail.setText("Windows setup completed. "+executables.size()+" guest EXE files available."+(message==null?"":"\n"+message));
+                else detail.setText((cancelRequested.get()?"Installation canceled.":"Installation failed.")+" Existing drive retained."+(message==null?"":"\n"+message));
+            });
+        });
+    }
+
+    private void pickZip() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("*/*");
+        startActivityForResult(i, PICK_ZIP);
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (result != RESULT_OK || data == null || data.getData() == null) return;
+        if (busy) return;
+        if(request==PICK_ISO) {
+            selectedIso=data.getData();
+            String name="ISO document selected";
+            try(android.database.Cursor cursor=getContentResolver().query(selectedIso,new String[]{android.provider.OpenableColumns.DISPLAY_NAME},null,null,null)) {
+                if(cursor!=null && cursor.moveToFirst()) name=cursor.getString(0);
+            } catch(Exception ignored) {}
+            isoLabel.setText(name);
+            refresh();
+        } else if(request==PICK_ZIP) importZip(data.getData());
+    }
+
+    private void importZip(Uri uri) {
+        busy=true; refresh(); detail.setText("Importing ZIP…"); preview.setVisibility(View.GONE);
+        worker.execute(() -> {
+            File stage = new File(getFilesDir(), "import-" + UUID.randomUUID());
+
+            String error=null;
+            boolean promoted=false;
+            try {
+                InputStream in=getContentResolver().openInputStream(uri);
+                if (in==null) throw new IOException("Cannot open selected document");
+                File imported;
+                try (InputStream source = in) {
+                    imported = GuestImport.extract(source, stage, (count,bytes) -> runOnUiThread(
+                        () -> detail.setText("Importing: " + count + " entries, " + bytes/(1024*1024)+" MiB")));
+                }
+                if(!GuestImport.isPreparedTree(imported)) throw new IOException("ZIP lacks the prepared Neo98 .neo98-index sidecar");
+                List<String> newlyFound = GuestImport.listExecutables(imported);
+                if (newlyFound.isEmpty()) throw new IOException("No guest EXE files found");
+                File importedJournal=DriveStore.findArchivedJournal(stage,imported);
+                driveStore.promote(imported,importedJournal);
+                promoted=true;
+                executables=newlyFound;
+                selected=null;
+                getPreferences(MODE_PRIVATE).edit().remove("exe").apply();
+            } catch (Exception e) { error=e.toString(); }
+            finally {
+                try { if (stage.exists()) GuestImport.deleteTree(stage); } catch (Exception e) { if (error==null) error="Cleanup: "+e; }
+                try { File orphanJournal=new File(getFilesDir(),stage.getName()+".registry"); if(orphanJournal.exists()) GuestImport.deleteTree(orphanJournal); } catch(IOException ignored) {}
+            }
+            final String msg=error;
+            final boolean ok=promoted;
+            runOnUiThread(() -> {
+                busy=false; refresh();
+                detail.setText((ok ? "Imported "+executables.size()+" EXE files." : "Import failed. Previous drive retained.")+(msg==null?"":"\n"+msg));
+            });
+        });
+    }
+
+    private void chooseExecutable() {
+        if (executables.isEmpty()) return;
+        final ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_list_item_1,new ArrayList<>(executables));
+        LinearLayout container=new LinearLayout(this); container.setOrientation(LinearLayout.VERTICAL);
+        EditText query=new EditText(this); query.setSingleLine(true); query.setHint("Search filename or path"); container.addView(query);
+        ListView list=new ListView(this); list.setAdapter(adapter); container.addView(list,new LinearLayout.LayoutParams(-1,dp(320)));
+        query.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s,int start,int count,int after) {}
+            public void onTextChanged(CharSequence s,int start,int before,int count) { adapter.getFilter().filter(s); }
+            public void afterTextChanged(android.text.Editable s) {}
+        });
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Guest executable (drive C:)").setView(container).setNegativeButton("Cancel",null).create();
+        list.setOnItemClickListener((p,v,pos,id)->{
+            selected=adapter.getItem(pos); getPreferences(MODE_PRIVATE).edit().putString("exe",selected).apply(); refresh(); dialog.dismiss();
+        });
+        dialog.show();
+    }
+
+    private void addVirtualKeys(String[] labels,int[] keys) {
+        LinearLayout row=new LinearLayout(this);
+        for(int i=0;i<keys.length;i++) {
+            final int vk=keys[i];
+            Button b=button(labels[i],v->sendKey(vk, vk==13||vk==9||vk==8||vk==27?vk:0));
+            row.addView(b,new LinearLayout.LayoutParams(0,-2,1));
+        }
+        controls.addView(row);
+    }
+
+    private void sendKey(int vk, int character) {
+        if(!running) return;
+        try { NativeBridge.nativeKey(vk,character,true); NativeBridge.nativeKey(vk,character,false); }
+        catch(Throwable e) { detail.setText("Guest keyboard unavailable: "+e); }
+    }
+
+    private void showFrameIfNew() {
+        File png=new File(output,"frame.png");
+        if(!png.isFile() || png.lastModified()==frameStamp) return;
+        try {
+            BitmapFactory.Options options=new BitmapFactory.Options(); options.inJustDecodeBounds=true;
+            BitmapFactory.decodeFile(png.getAbsolutePath(),options);
+            if(options.outWidth<=0 || options.outHeight<=0 || (long)options.outWidth*options.outHeight>16777216L) return;
+            Bitmap frame=BitmapFactory.decodeFile(png.getAbsolutePath());
+            if(frame==null) return;
+            frameWidth=frame.getWidth(); frameHeight=frame.getHeight();
+            frameStamp=png.lastModified();
+            preview.setImageBitmap(frame); preview.setVisibility(View.VISIBLE);
+        } catch(RuntimeException ignored) {}
+    }
+
+    private boolean onGuestPointer(android.view.MotionEvent e) {
+        if(!running || frameWidth<=0 || frameHeight<=0) return false;
+        int action=e.getActionMasked();
+        if(action==MotionEvent.ACTION_DOWN) {
+            preview.getParent().requestDisallowInterceptTouchEvent(true);
+            pointerButtons=mouseMode;
+        } else if(action==MotionEvent.ACTION_UP || action==MotionEvent.ACTION_CANCEL) {
+            pointerButtons=0; preview.getParent().requestDisallowInterceptTouchEvent(false);
+        } else if(action!=MotionEvent.ACTION_MOVE) { return true; }
+        int[] mapped=GuestInput.pointer(e.getX(),e.getY(),preview.getWidth(),preview.getHeight(),frameWidth,frameHeight);
+        if(mapped==null) return true;
+        try { NativeBridge.nativePointer(mapped[0],mapped[1],pointerButtons); }
+        catch(Throwable err) { detail.setText("Guest pointer unavailable: "+err); }
+        if(action==MotionEvent.ACTION_UP) preview.performClick();
+        return true;
+    }
+
+    private void launch() {
+        if (!NativeBridge.available() || selected == null || busy) return;
+        final String exe=selected;
+        busy=true; running=true; frameStamp=new File(output,"frame.png").lastModified(); frameWidth=frameHeight=0; pointerButtons=0; stopButton.setEnabled(true); refresh(); preview.setVisibility(View.GONE); preview.setImageDrawable(null);
+        frameHandler.postDelayed(pollFrame,300);
+        detail.setText("Running C:\\"+exe.replace('/','\\')+" …");
+        worker.execute(() -> {
+            String message;
+            Bitmap frame=null;
+            try {
+                File chosen=new File(drive,exe);
+                if (!chosen.isFile() || !chosen.getCanonicalPath().startsWith(drive.getCanonicalPath()+File.separator))
+                    throw new IOException("Selected EXE is unavailable");
+                if (!output.isDirectory() && !output.mkdirs()) throw new IOException("Cannot create output folder");
+                File png = new File(output,"frame.png");
+                if (png.exists() && !png.delete()) throw new IOException("Cannot remove stale frame");
+                int code = NativeBridge.nativeRunInteractive(drive.getAbsolutePath(),"C:\\"+exe.replace('/','\\'), output.getAbsolutePath());
+                String nativeStatus = NativeBridge.nativeStatus();
+                message="Native run returned "+code+".\n"+nativeStatus;
+                if (png.isFile()) {
+                    BitmapFactory.Options opt = new BitmapFactory.Options(); opt.inJustDecodeBounds=true;
+                    BitmapFactory.decodeFile(png.getAbsolutePath(),opt);
+                    if (opt.outWidth > 0 && opt.outHeight > 0 && ((long)opt.outWidth*opt.outHeight)<=16777216L)
+                        frame=BitmapFactory.decodeFile(png.getAbsolutePath());
+                }
+                if (frame==null) message+="\nNo guest framebuffer was produced.";
+            } catch (Throwable e) { message="Native run failed: "+e; }
+            final String m=message; final Bitmap b=frame;
+            runOnUiThread(()->{
+                detail.setText(m); if (b!=null) { preview.setImageBitmap(b); preview.setVisibility(View.VISIBLE); }
+                running=false; frameHandler.removeCallbacks(pollFrame); busy=false; refresh();
+            });
+        });
+    }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

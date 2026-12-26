@@ -29,6 +29,9 @@
 #include <functional>
 #include <string>
 #include <vector>
+#ifdef __ANDROID__
+#include <android/log.h>
+#endif
 
 namespace LinuxHost
 {
@@ -178,6 +181,9 @@ inline void Log(const char *line)
 {
     if (!verbose && !strncmp(line, "APP ", 4)) return;
     fprintf(stderr, "%s\n", line); fflush(stderr);
+#ifdef __ANDROID__
+    __android_log_write(ANDROID_LOG_INFO, "Neo98Guest", line);
+#endif
 }
 inline std::vector<unsigned char> ReadFile(const char *path)
 {
@@ -195,6 +201,7 @@ class Session
     std::string locked_root;
   public:
     Options options;
+    std::string startup_error;
     HostNet::PosixSockets network;
     HostComm::Ports serial;
     std::unique_ptr<PrinterPortHost::Directory> printer;
@@ -286,19 +293,20 @@ class Session
                 }
                 if (lock == HostSingle::Result::Running) fprintf(stderr, "Drive C: is already in use by process %ld.\n", owner);
                 else fprintf(stderr, "Could not lock drive C: %s\n", drive);
+                startup_error = "Cannot lock Drive C: " + std::string(drive);
                 return false;
             }
             locked_root = drive;
         }
         if (before_mount && !before_mount()) return false;
         if (!SystemTreeHost::Mount(root) || !HostVolume::Mount(drives, root))
-        { fprintf(stderr, "Could not open drive C: %s\n", root); return false; }
+        { startup_error = "Could not open drive C: " + std::string(root); fprintf(stderr, "Could not open drive C: %s\n", root); return false; }
 #ifdef NEO98_RUNTIME_CONTENT
         {
             Files::Session files(Files::System()); std::string error;
             if (!HostWindowsData::Load([&](const char *path, HostWindowsData::Bytes &bytes) {
                 return HostRegistry::ReadGuestFile(files, path, bytes);
-            }, error)) { fprintf(stderr, "Neo98: %s\n", error.c_str()); return false; }
+            }, error)) { startup_error = error; fprintf(stderr, "Neo98: %s\n", error.c_str()); return false; }
         }
         // A saved machine names the imported tables instead of carrying
         // them, as on macOS (MachineState::ImportedRegion).
@@ -307,7 +315,7 @@ class Session
         RegistryFile::Attach(argc, argv, drives.drive_c ? drives.drive_c : root);
         // The date and time set in an earlier run, beside the journal.
         ClockFile::Attach(argc, argv, drives.ram ? nullptr : drives.drive_c ? drives.drive_c : root);
-        if (!HostRegistry::Start(stderr)) return false;
+        if (!HostRegistry::Start(stderr)) { startup_error = "Windows registry hives missing or invalid (SYSTEM.DAT and USER.DAT)"; return false; }
         // What the macOS host does at the start of the machine: the end of an
         // imported setup, WININIT.EXE before the first Windows process, the
         // DirectX version of the installed files, and SYSTEM.INI and the
@@ -356,14 +364,14 @@ class Session
             if (!app->AddNativeModule(name.c_str())) { fprintf(stderr, "Cannot override %s\n", name.c_str()); return false; }
         if (before_start) { const int result = before_start(*app, fields); if (result) return result > 0; }
         if (SystemTreeHost::GuestPath(options.exe.c_str()))
-        { if (!SystemTreeHost::ReadGuest(options.exe.c_str(), exe)) { fprintf(stderr,"Could not read program: %s\n",options.exe.c_str()); return false; } }
+        { if (!SystemTreeHost::ReadGuest(options.exe.c_str(), exe)) { startup_error = "Could not read program: " + options.exe; fprintf(stderr,"Could not read program: %s\n",options.exe.c_str()); return false; } }
         else exe = ReadFile(options.exe.c_str());
         if (options.font.empty())
-        { if (!HostSystemFont::Load("C:\\WINDOWS\\FONTS\\VGAFIX.FON", font)) return false; }
+        { if (!HostSystemFont::Load("C:\\WINDOWS\\FONTS\\VGAFIX.FON", font)) { startup_error = "Missing C:\\WINDOWS\\FONTS\\VGAFIX.FON"; return false; } }
         else if (HostSystemFont::GuestPath(options.font.c_str()))
         { if (!HostSystemFont::Load(options.font.c_str(), font)) return false; }
         else font = ReadFile(options.font.c_str());
-        if (exe.empty() || font.empty()) { fprintf(stderr, "Program or system font is missing.\n"); return false; }
+        if (exe.empty() || font.empty()) { startup_error = "Program or system font is missing"; fprintf(stderr, "Program or system font is missing.\n"); return false; }
         // A program path with a space is its own quoted command line, as on
         // macOS: an MFC program reads the rest of an unquoted one as a file.
         std::string command = options.command;

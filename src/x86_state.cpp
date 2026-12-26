@@ -12,7 +12,7 @@
 #if defined(__APPLE__) || defined(__linux__)
 #include <sys/mman.h>
 #endif
-#ifdef __linux__
+#if defined(__linux__) && !defined(__ANDROID__)
 #include "../tools/linux_state_platform.h"
 #endif
 #if defined(__APPLE__)
@@ -190,7 +190,7 @@ bool BuildIdentity(unsigned char out[16])
         command = reinterpret_cast<const load_command *>(reinterpret_cast<const char *>(command) + command->cmdsize);
     }
 #endif
-#ifdef __linux__
+#if defined(__linux__) && !defined(__ANDROID__)
     if (LinuxStatePlatform::Identity(out)) return true;
 #endif
     memset(out, 0, 16);

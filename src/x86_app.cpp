@@ -56,7 +56,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h> // strcasecmp
-#if defined(__linux__)
+#if defined(__linux__) && !defined(__ANDROID__)
 #include <malloc.h> // malloc_trim
 #endif
 #include "../sdk/lib/neo98_touch_abi.h"
@@ -2165,7 +2165,7 @@ unsigned Application::AllocateThreadIdentity()
 // allocator (tools/host_state_alloc_linux.cpp) and saves a process object
 // with every live child, and a loaded state gives such an object back as a
 // block of the allocator, which the end of the process then frees as any.
-#if defined(__linux__)
+#if defined(__linux__) && !defined(__ANDROID__)
 static constexpr size_t ProcessBytes = (sizeof(Application) + 4095) & ~size_t(4095);
 void *Application::ProcessStorage()
 {

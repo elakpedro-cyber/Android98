@@ -1,0 +1,1130 @@
+{
+  "repository": "https://packages.termux.dev/apt/termux-main/",
+  "index_sha256": "ff6cbac8ff39735b2750e0eaa8374e94645752d957b124d4c80628accf562ad8",
+  "signing_fingerprint": "CC72CF8BA7DBFA0182877D045A897D96E57CF20C",
+  "source_recipes": "https://github.com/termux/termux-packages/tree/master/packages",
+  "packages": {
+    "abseil-cpp": {
+      "Package": "abseil-cpp",
+      "Version": "20260817.0",
+      "Architecture": "aarch64",
+      "Depends": "libc++",
+      "Filename": "pool/main/a/abseil-cpp/abseil-cpp_20260817.0_aarch64.deb",
+      "SHA256": "b698963bb7096494ad928ce89cd869a53e6adf0b05f5f407b40fda9c85c6e2b0",
+      "Size": "1214712",
+      "Homepage": "https://abseil.io/"
+    },
+    "alsa-lib": {
+      "Package": "alsa-lib",
+      "Version": "1.2.16.1",
+      "Architecture": "aarch64",
+      "Depends": "libandroid-sysv-semaphore, libandroid-shmem",
+      "Filename": "pool/main/a/alsa-lib/alsa-lib_1.2.16.1_aarch64.deb",
+      "SHA256": "34d850de4cf6a832b638a125ac2b029a46697e7a44c66f88fb388486c93314a5",
+      "Size": "453056",
+      "Homepage": "https://www.alsa-project.org"
+    },
+    "argp": {
+      "Package": "argp",
+      "Version": "1.5.0-1",
+      "Architecture": "aarch64",
+      "Filename": "pool/main/a/argp/argp_1.5.0-1_aarch64.deb",
+      "SHA256": "4096bfb8cba379efc3699e94e1cee400e72c274d734b5c1ed5f274ec42003405",
+      "Size": "21176",
+      "Homepage": "https://github.com/argp-standalone/argp-standalone"
+    },
+    "brotli": {
+      "Package": "brotli",
+      "Version": "1.2.1",
+      "Architecture": "aarch64",
+      "Filename": "pool/main/b/brotli/brotli_1.2.1_aarch64.deb",
+      "SHA256": "4fba29438b2b44f8470d52173b4548e938542dc2fc632f8699be5a284cbb9485",
+      "Size": "344000",
+      "Homepage": "https://github.com/google/brotli"
+    },
+    "ca-certificates": {
+      "Package": "ca-certificates",
+      "Version": "1:2026.12.03",
+      "Architecture": "all",
+      "Filename": "pool/main/c/ca-certificates/ca-certificates_1:2026.12.03_all.deb",
+      "SHA256": "88f0589eed0543064cf74b3c327e5dfe17a83dd00081e285c778872fddce7540",
+      "Size": "103900",
+      "Homepage": "https://curl.se/docs/caextract.html"
+    },
+    "cabextract": {
+      "Package": "cabextract",
+      "Version": "1.12",
+      "Architecture": "aarch64",
+      "Filename": "pool/main/c/cabextract/cabextract_1.12_aarch64.deb",
+      "SHA256": "440c06ba20242a102b5f20150c9dab8573d259947e4e03b2d244edac9fad6c64",
+      "Size": "27640",
+      "Homepage": "https://www.cabextract.org.uk/"
+    },
+    "dbus": {
+      "Package": "dbus",
+      "Version": "1.16.6",
+      "Architecture": "aarch64",
+      "Depends": "libexpat, libx11",
+      "Filename": "pool/main/d/dbus/dbus_1.16.6_aarch64.deb",
+      "SHA256": "7fdc2d7891b80504808e762e010aff221555f7e7b66ad89b3a19e56add490e1b",
+      "Size": "428268",
+      "Homepage": "https://dbus.freedesktop.org"
+    },
+    "dtc": {
+      "Package": "dtc",
+      "Version": "1.8.1",
+      "Architecture": "aarch64",
+      "Filename": "pool/main/d/dtc/dtc_1.8.1_aarch64.deb",
+      "SHA256": "a428adaccdb5af0c53698178f915ef65d23010cf9bd98d2a4447b79dba22e20d",
+      "Size": "85696",
+      "Homepage": "https://git.kernel.org/pub/scm/utils/dtc/dtc"
+    },
+    "fontconfig": {
+      "Package": "fontconfig",
+      "Version": "2.18.4",
+      "Architecture": "aarch64",
+      "Depends": "freetype, libexpat, ttf-dejavu",
+      "Filename": "pool/main/f/fontconfig/fontconfig_2.18.4_aarch64.deb",
+      "SHA256": "c0e36ace6e698259bb362925f377e0c3d728079ee124d7c3655de6900da43b10",
+      "Size": "141012",
+      "Homepage": "https://www.freedesktop.org/wiki/Software/fontconfig/"
+    },
+    "freetype": {
+      "Package": "freetype",
+      "Version": "2.15.0",
+      "Architecture": "aarch64",
+      "Depends": "brotli, libbz2, libpng, zlib",
+      "Filename": "pool/main/f/freetype/freetype_2.15.0_aarch64.deb",
+      "SHA256": "fe217807b22aa40029874eb1d9e01b89a01b5f1e4f0556c4de9c8e83c4db4256",
+      "Size": "422056",
+      "Homepage": "https://www.freetype.org"
+    },
+    "fribidi": {
+      "Package": "fribidi",
+      "Version": "1.0.18",
+      "Architecture": "aarch64",
+      "Depends": "glib",
+      "Filename": "pool/main/f/fribidi/fribidi_1.0.18_aarch64.deb",
+      "SHA256": "6d9a4f6403a1450d22514dc7dc4de2b2358bec28afbce4576e37a3b224beae4b",
+      "Size": "67172",
+      "Homepage": "https://github.com/fribidi/fribidi/"
+    },
+    "gdbm": {
+      "Package": "gdbm",
+      "Version": "1.26-1",
+      "Architecture": "aarch64",
+      "Depends": "readline",
+      "Filename": "pool/main/g/gdbm/gdbm_1.26-1_aarch64.deb",
+      "SHA256": "c378de833aae3cf41f3028491ea11836479d9833ab653edc27d0c0e0e691d5c5",
+      "Size": "150284",
+      "Homepage": "https://www.gnu.org.ua/software/gdbm/"
+    },
+    "giflib": {
+      "Package": "giflib",
+      "Version": "6.1.3",
+      "Architecture": "aarch64",
+      "Filename": "pool/main/g/giflib/giflib_6.1.3_aarch64.deb",
+      "SHA256": "c46823a7a9cb07f1f833392e36d0ead162f9972a4d3881a6e4b5700ec55b2534",
+      "Size": "43832",
+      "Homepage": "https://giflib.sourceforge.net/"
+    },
+    "glib": {
+      "Package": "glib",
+      "Version": "2.90.3",
+      "Architecture": "aarch64",
+      "Depends": "libandroid-support, libffi, libiconv, pcre2, resolv-conf, zlib, python",
+      "Filename": "pool/main/g/glib/glib_2.90.3_aarch64.deb",
+      "SHA256": "f2afe9fe090f00269b8cc7dda50f786f3ba61a4214e94eb920d0c42205a10377",
+      "Size": "2572228",
+      "Homepage": "https://developer.gnome.org/glib/"
+    },
+    "graphene": {
+      "Package": "graphene",
+      "Version": "1.10.8-3",
+      "Architecture": "aarch64",
+      "Depends": "glib",
+      "Filename": "pool/main/g/graphene/graphene_1.10.8-3_aarch64.deb",
+      "SHA256": "9b2ae32ab0a4b84f8804a6916fb4be884ccf27826e361aaffc4affbe023fc1c1",
+      "Size": "191744",
+      "Homepage": "https://ebassi.github.io/graphene/"
+    },
+    "gst-plugins-base": {
+      "Package": "gst-plugins-base",
+      "Version": "1.28.10",
+      "Architecture": "aarch64",
+      "Depends": "glib, graphene, gstreamer, libandroid-shmem, libjpeg-turbo, libogg, libopus, libpng, libtheora, libvorbis, libx11, libxcb, libxext, libxi, libxv, zlib",
+      "Filename": "pool/main/g/gst-plugins-base/gst-plugins-base_1.28.10_aarch64.deb",
+      "SHA256": "d76e16e73ab735c0ebf62908d9cee6f61ad9700e50c6b5aa074714bfc6c239b3",
+      "Size": "1995804",
+      "Homepage": "https://gstreamer.freedesktop.org/"
+    },
+    "gstreamer": {
+      "Package": "gstreamer",
+      "Version": "1.28.10",
+      "Architecture": "aarch64",
+      "Depends": "glib",
+      "Filename": "pool/main/g/gstreamer/gstreamer_1.28.10_aarch64.deb",
+      "SHA256": "c11d8a89c1b63675d61ad17b3380b793b364a53ef0b6388f7694f6fb06a574d3",
+      "Size": "1346632",
+      "Homepage": "https://gstreamer.freedesktop.org/"
+    },
+    "harfbuzz": {
+      "Package": "harfbuzz",
+      "Version": "15.2.0",
+      "Architecture": "aarch64",
+      "Depends": "freetype, glib, libcairo, libgraphite",
+      "Filename": "pool/main/h/harfbuzz/harfbuzz_15.2.0_aarch64.deb",
+      "SHA256": "956483c3f898fe522d10a494b2c33c221c0c9e9a4c8fc218c142e004f4e4385d",
+      "Size": "994440",
+      "Homepage": "https://www.freedesktop.org/wiki/Software/HarfBuzz/"
+    },
+    "jack2": {
+      "Package": "jack2",
+      "Version": "1.9.22-2",
+      "Architecture": "aarch64",
+      "Depends": "alsa-lib, dbus, libandroid-posix-semaphore, libdb, libexpat, libsamplerate, libopus",
+      "Filename": "pool/main/j/jack2/jack2_1.9.22-2_aarch64.deb",
+      "SHA256": "7dbdb39e94cfe52567fb86524de3303b03eb1707c82a81a1155482ccc8e9d2e8",
+      "Size": "374516",
+      "Homepage": "https://jackaudio.org/"
+    },
+    "json-c": {
+      "Package": "json-c",
+      "Version": "0.19",
+      "Architecture": "aarch64",
+      "Filename": "pool/main/j/json-c/json-c_0.19_aarch64.deb",
+      "SHA256": "894fef1e1001807e862f909cd5645dbb51bc77434779124f69178efe13690655",
+      "Size": "52008",
+      "Homepage": "https://github.com/json-c/json-c/wiki"
+    },
+    "leptonica": {
+      "Package": "leptonica",
+      "Version": "1.87.0",
+      "Architecture": "aarch64",
+      "Depends": "giflib, libjpeg-turbo, libpng, libtiff, libwebp, openjpeg, zlib",
+      "Filename": "pool/main/l/leptonica/leptonica_1.87.0_aarch64.deb",
+      "SHA256": "c7a9b770b56a7f71c022a011f9d9a16e999aea63764256d3e21cb5fdaab25a9b",
+      "Size": "939728",
+      "Homepage": "http://www.leptonica.com/"
+    },
+    "libandroid-execinfo": {
+      "Package": "libandroid-execinfo",
+      "Version": "0.1-3",
+      "Architecture": "aarch64",
+      "Filename": "pool/main/liba/libandroid-execinfo/libandroid-execinfo_0.1-3_aarch64.deb",
+      "SHA256": "725dd2c6da7fc96e860fcc928e18aa9fb0e85e0bdcaf4f8ce0f0654ca6860fc2",
+      "Size": "14964",
+      "Homepage": "https://man7.org/linux/man-pages/man3/backtrace.3.html"
+    },
+    "libandroid-glob": {
+      "Package": "libandroid-glob",
+      "Version": "0.6-3",
+      "Architecture": "aarch64",
+      "Filename": "pool/main/liba/libandroid-glob/libandroid-glob_0.6-3_aarch64.deb",
+      "SHA256": "2276ae8adedf0db76c2f4ffc94cc4cceb2f4f5d78e021b54e2e046d1233e7826",
+      "Size": "7032",
+      "Homepage": "https://man7.org/linux/man-pages/man3/glob.3.html"
+    },
+    "libandroid-posix-semaphore": {
+      "Package": "libandroid-posix-semaphore",
+      "Version": "0.1-4",
+      "Architecture": "aarch64",
+      "Filename": "pool/main/liba/libandroid-posix-semaphore/libandroid-posix-semaphore_0.1-4_aarch64.deb",
+      "SHA256": "0efa8677a0166315ba4e685863712eba0ca0a1732827492f38226e2723730c7a",
+      "Size": "4076",
+      "Homepage": "https://man7.org/linux/man-pages/man7/sem_overview.7.html"
+    },
+    "libandroid-shmem": {
+      "Package": "libandroid-shmem",
+      "Version": "0.7",
+      "Architecture": "aarch64",
+      "Filename": "pool/main/liba/libandroid-shmem/libandroid-shmem_0.7_aarch64.deb",
+      "SHA256": "0da3a24d558b93c92bcf8d611e0826a99ff96e396b148e6cdf33b47c47c57ff6",
+      "Size": "7216",
+      "Homepage": "https://github.com/termux/libandroid-shmem"
+    },
+    "libandroid-stub": {
+      "Package": "libandroid-stub",
+      "Version": "30-4",
+      "Architecture": "aarch64",
+      "Filename": "pool/main/liba/libandroid-stub/libandroid-stub_30-4_aarch64.deb",
+      "SHA256": "fc4be1b4b3ec9ccc190268c3fcdb2b56703231372f3e7d00984a55f835d4ee9f",
+      "Size": "27368",
+      "Homepage": "https://android.googlesource.com/platform/frameworks/base/+/main/native/android"
+    },
+    "libandroid-support": {
+      "Package": "libandroid-support",
+      "Version": "29-1",
+      "Architecture": "aarch64",
+      "Filename": "pool/main/liba/libandroid-support/libandroid-support_29-1_aarch64.deb",
+      "SHA256": "f2f145d6135ad4843ac9670153be3e3944dc1e6f1736d46d2306c28f2b86f517",
+      "Size": "10880",
+      "Homepage": "https://github.com/termux/libandroid-support"
+    },
+    "libandroid-sysv-semaphore": {
+      "Package": "libandroid-sysv-semaphore",
+      "Version": "0.1-1",
+      "Architecture": "aarch64",
+      "Filename": "pool/main/liba/libandroid-sysv-semaphore/libandroid-sysv-semaphore_0.1-1_aarch64.deb",
+      "SHA256": "c3369a92814690d56278d0455ae6df7bf2ad7678ae9543e86d1e3aa433937c69",
+      "Size": "3568",
+      "Homepage": "https://android.googlesource.com/platform/bionic/+/refs/heads/master/libc/bionic/sys_sem.cpp"
+    },
+    "libarchive": {
+      "Package": "libarchive",
+      "Version": "3.8.12",
+      "Architecture": "aarch64",
+      "Depends": "libbz2, libiconv, liblzma, libxml2, openssl (>= 1:4.1.1), zlib",
+      "Filename": "pool/main/liba/libarchive/libarchive_3.8.12_aarch64.deb",
+      "SHA256": "20a7970ed5b6b139ce8807c279af8499f7bd745fb5cf4459b3d118ead202e08a",
+      "Size": "400056",
+      "Homepage": "https://www.libarchive.org/"
+    },
+    "libbz2": {
+      "Package": "libbz2",
+      "Version": "1.0.8-8",
+      "Architecture": "aarch64",
+      "Filename": "pool/main/libb/libbz2/libbz2_1.0.8-8_aarch64.deb",
+      "SHA256": "4335d7f060650b0aabef545d1334c2f9f280223d5962e13c24a00ec934b794ba",
+      "Size": "26116",
+      "Homepage": "http://www.bzip.org/"
+    },
+    "libc++": {
+      "Package": "libc++",
+      "Version": "30",
+      "Architecture": "aarch64",
+      "Filename": "pool/main/libc/libc++/libc++_30_aarch64.deb",
+      "SHA256": "53d0b84a7ba7459024257cb94d5b136fe13ef858567f65a8064b35950799f2ca",
+      "Size": "341604",
+      "Homepage": "https://libcxx.llvm.org/"
+    },
+    "libcairo": {
+      "Package": "libcairo",
+      "Version": "1.18.6",
+      "Architecture": "aarch64",
+      "Depends": "fontconfig, freetype, glib, libandroid-shmem, libandroid-execinfo, liblzo, libpixman, libpng, libx11, libxcb, libxext, libxrender, zlib",
+      "Filename": "pool/main/libc/libcairo/libcairo_1.18.6_aarch64.deb",
+      "SHA256": "c2caebbd7a5e2c778729868fdbae54f87a324cccb5ad254bcae050a412d9cd57",
+      "Size": "487700",
+      "Homepage": "https://cairographics.org"
+    },
+    "libcap-ng": {
+      "Package": "libcap-ng",
+      "Version": "2:1.0",
+      "Architecture": "aarch64",
+      "Filename": "pool/main/libc/libcap-ng/libcap-ng_2:1.0_aarch64.deb",
+      "SHA256": "9441032cee44d798048497c45aa9a9bc0a6225f5d8367b3d5b832d6da341239a",
+      "Size": "62672",
+      "Homepage": "https://people.redhat.com/sgrubb/libcap-ng/"
+    },
+    "libcrypt": {
+      "Package": "libcrypt",
+      "Version": "0.2-7",
+      "Architecture": "aarch64",
+      "Depends": "openssl (>= 1:4.1.1)",
+      "Filename": "pool/main/libc/libcrypt/libcrypt_0.2-7_aarch64.deb",
+      "SHA256": "7b682171428cf10544313500367f918a02234b1647150db4358846640f1c1e0c",
+      "Size": "8900",
+      "Homepage": "http://michael.dipperstein.com/crypt/"
+    },
+    "libcurl": {
+      "Package": "libcurl",
+      "Version": "8.24.0-1",
+      "Architecture": "aarch64",
+      "Depends": "libnghttp2, libnghttp3, libngtcp2 (>= 1.26.0-1), libssh2, openssl (>= 1:4.1.1), zlib, zstd",
+      "Filename": "pool/main/libc/libcurl/libcurl_8.24.0-1_aarch64.deb",
+      "SHA256": "b3c1eda3d9a32abeb81086e795cddfb61d97158d3fa167b894718922e29179e0",
+      "Size": "1057284",
+      "Homepage": "https://curl.se/"
+    },
+    "libdb": {
+      "Package": "libdb",
+      "Version": "18.1.40-6",
+      "Architecture": "aarch64",
+      "Depends": "libc++",
+      "Filename": "pool/main/libd/libdb/libdb_18.1.40-6_aarch64.deb",
+      "SHA256": "60bfb4e8bed834d334806f39aae27ffc11ab819f2da2f9abb7a3b2d37970a532",
+      "Size": "496988",
+      "Homepage": "https://www.oracle.com/database/berkeley-db"
+    },
+    "libdw": {
+      "Package": "libdw",
+      "Version": "0.197",
+      "Architecture": "aarch64",
+      "Depends": "argp, libbz2, liblzma, libelf (= 0.197)",
+      "Filename": "pool/main/libd/libdw/libdw_0.197_aarch64.deb",
+      "SHA256": "6c25c05cbba67671238434306ca5e55444d29c9b425600a710618a189d4f9ebb",
+      "Size": "216444",
+      "Homepage": "https://sourceware.org/elfutils/"
+    },
+    "libelf": {
+      "Package": "libelf",
+      "Version": "0.197",
+      "Architecture": "aarch64",
+      "Depends": "libandroid-support, zlib, zstd, json-c",
+      "Filename": "pool/main/libe/libelf/libelf_0.197_aarch64.deb",
+      "SHA256": "c47ee2eee8450274f22218307b31471b76113b2825d3c69a5fdc47180cd68c13",
+      "Size": "124228",
+      "Homepage": "https://sourceware.org/elfutils/"
+    },
+    "libevent": {
+      "Package": "libevent",
+      "Version": "2.1.13",
+      "Architecture": "aarch64",
+      "Filename": "pool/main/libe/libevent/libevent_2.1.13_aarch64.deb",
+      "SHA256": "cf99e8e6cd1218c0e4956d2ee69efbb26520211b3e03407463eac9016fe55f25",
+      "Size": "202848",
+      "Homepage": "https://libevent.org/"
+    },
+    "libexpat": {
+      "Package": "libexpat",
+      "Version": "2.11.0",
+      "Architecture": "aarch64",
+      "Filename": "pool/main/libe/libexpat/libexpat_2.11.0_aarch64.deb",
+      "SHA256": "ac744cb7cd047997da4410ca11d356ca9c952aa474b14a0032414d5677e0fbf1",
+      "Size": "106144",
+      "Homepage": "https://libexpat.github.io/"
+    },
+    "libffi": {
+      "Package": "libffi",
+      "Version": "3.8.3",
+      "Architecture": "aarch64",
+      "Filename": "pool/main/libf/libffi/libffi_3.8.3_aarch64.deb",
+      "SHA256": "b02d4d1ce52c70c621f2c550d4b79b465b5ab4b89a0f29719657ccef946de73b",
+      "Size": "38160",
+      "Homepage": "https://sourceware.org/libffi/"
+    },
+    "libflac": {
+      "Package": "libflac",
+      "Version": "1.5.0-1",
+      "Architecture": "aarch64",
+      "Depends": "libc++, libogg",
+      "Filename": "pool/main/libf/libflac/libflac_1.5.0-1_aarch64.deb",
+      "SHA256": "d1d6fcac6fd6d15c36f34464cb01d5e2140e321d8448dfc396cd7eb1536b1f6c",
+      "Size": "202828",
+      "Homepage": "https://xiph.org/flac/"
+    },
+    "libgmp": {
+      "Package": "libgmp",
+      "Version": "6.3.0-2",
+      "Architecture": "aarch64",
+      "Depends": "libc++",
+      "Filename": "pool/main/libg/libgmp/libgmp_6.3.0-2_aarch64.deb",
+      "SHA256": "5a3c1325638946ca212ddcb89bffb2c4459b4c90757d6e69f820e176534037fa",
+      "Size": "328368",
+      "Homepage": "https://gmplib.org/"
+    },
+    "libgnutls": {
+      "Package": "libgnutls",
+      "Version": "3.8.14",
+      "Architecture": "aarch64",
+      "Depends": "libc++, libgmp, libnettle, ca-certificates, libidn2, libtasn1, libunbound, libunistring, p11-kit, zlib",
+      "Filename": "pool/main/libg/libgnutls/libgnutls_3.8.14_aarch64.deb",
+      "SHA256": "bbbf782408c4e006fab1267e75ad1f1380ecffba1075c830362566b2a6dd77f5",
+      "Size": "780168",
+      "Homepage": "https://www.gnutls.org/"
+    },
+    "libgraphite": {
+      "Package": "libgraphite",
+      "Version": "1.3.15",
+      "Architecture": "aarch64",
+      "Depends": "libc++",
+      "Filename": "pool/main/libg/libgraphite/libgraphite_1.3.15_aarch64.deb",
+      "SHA256": "15ac85737a35150cecb9e46ecb32567ae2a4fc28071cdf58fb95e1b77d7889d9",
+      "Size": "82208",
+      "Homepage": "https://github.com/silnrsi/graphite"
+    },
+    "libiconv": {
+      "Package": "libiconv",
+      "Version": "1.19.1",
+      "Architecture": "aarch64",
+      "Filename": "pool/main/libi/libiconv/libiconv_1.19.1_aarch64.deb",
+      "SHA256": "a1c6323eff4f660e16ae6f5832356444b3269c19a4f61146355a49e7c4be5ed1",
+      "Size": "562252",
+      "Homepage": "https://www.gnu.org/software/libiconv/"
+    },
+    "libicu": {
+      "Package": "libicu",
+      "Version": "79.1",
+      "Architecture": "aarch64",
+      "Depends": "libc++",
+      "Filename": "pool/main/libi/libicu/libicu_79.1_aarch64.deb",
+      "SHA256": "83c980a010e957738e3567127801d66a1b9bd7e404a4fda98788048ee57d606c",
+      "Size": "10312036",
+      "Homepage": "http://site.icu-project.org/home"
+    },
+    "libidn2": {
+      "Package": "libidn2",
+      "Version": "2.3.8-1",
+      "Architecture": "aarch64",
+      "Depends": "libandroid-support, libiconv, libunistring",
+      "Filename": "pool/main/libi/libidn2/libidn2_2.3.8-1_aarch64.deb",
+      "SHA256": "a450a1ba25759ebf78738484a3efee316c51a1fe7bafb0b01a68e2c058a91020",
+      "Size": "105308",
+      "Homepage": "https://www.gnu.org/software/libidn/#libidn2"
+    },
+    "libjpeg-turbo": {
+      "Package": "libjpeg-turbo",
+      "Version": "3.2.2",
+      "Architecture": "aarch64",
+      "Filename": "pool/main/libj/libjpeg-turbo/libjpeg-turbo_3.2.2_aarch64.deb",
+      "SHA256": "a158c91d6dfc13d12a4168bf7bec95e57498ed39d74bbce2f94a207005d9ee41",
+      "Size": "457016",
+      "Homepage": "https://libjpeg-turbo.virtualgl.org"
+    },
+    "libltdl": {
+      "Package": "libltdl",
+      "Version": "2.6.2",
+      "Architecture": "aarch64",
+      "Filename": "pool/main/libl/libltdl/libltdl_2.6.2_aarch64.deb",
+      "SHA256": "7b4643fe9d0ab42c0c3c8a1018640816bdb43d422f2268a5e4ea80675624f539",
+      "Size": "17996",
+      "Homepage": "https://www.gnu.org/software/libtool/"
+    },
+    "liblz4": {
+      "Package": "liblz4",
+      "Version": "1.12.0",
+      "Architecture": "aarch64",
+      "Filename": "pool/main/libl/liblz4/liblz4_1.12.0_aarch64.deb",
+      "SHA256": "b7798db45541b223480d2552dd7ab4b7408788d12b82322c572e129ef5a3928b",
+      "Size": "114272",
+      "Homepage": "https://lz4.github.io/lz4/"
+    },
+    "liblzma": {
+      "Package": "liblzma",
+      "Version": "5.8.5",
+      "Architecture": "aarch64",
+      "Filename": "pool/main/libl/liblzma/liblzma_5.8.5_aarch64.deb",
+      "SHA256": "941f2d822b81dd649ff921d14c024f7823ae55d9ddb085292634a9eb430b0de7",
+      "Size": "197984",
+      "Homepage": "https://tukaani.org/xz/"
+    },
+    "liblzo": {
+      "Package": "liblzo",
+      "Version": "2.10-5",
+      "Architecture": "aarch64",
+      "Filename": "pool/main/libl/liblzo/liblzo_2.10-5_aarch64.deb",
+      "SHA256": "b8a6d232d592dcd6529589c817927cca3254f3ab40a85fce873d997ace7d1ca2",
+      "Size": "69560",
+      "Homepage": "http://www.oberhumer.com/opensource/lzo"
+    },
+    "libmp3lame": {
+      "Package": "libmp3lame",
+      "Version": "4.1",
+      "Architecture": "aarch64",
+      "Depends": "libiconv, libmpg123",
+      "Filename": "pool/main/libm/libmp3lame/libmp3lame_4.1_aarch64.deb",
+      "SHA256": "a7d6c13c198f719d519e06e324436bea2f9d8dd4b3433e5acba1d8dfe744255d",
+      "Size": "101844",
+      "Homepage": "https://lame.sourceforge.io/"
+    },
+    "libmpg123": {
+      "Package": "libmpg123",
+      "Version": "1.33.7",
+      "Architecture": "aarch64",
+      "Filename": "pool/main/libm/libmpg123/libmpg123_1.33.7_aarch64.deb",
+      "SHA256": "883b104faae53820b2e758363300ccf99e28f627a263d766af61ae07b73b07b3",
+      "Size": "175116",
+      "Homepage": "https://mpg123.org/"
+    },
+    "libnettle": {
+      "Package": "libnettle",
+      "Version": "4.0+really3.10.2",
+      "Architecture": "aarch64",
+      "Depends": "libgmp",
+      "Filename": "pool/main/libn/libnettle/libnettle_4.0+really3.10.2_aarch64.deb",
+      "SHA256": "f2d2a84083e66beab642e88496eb16976ccdb12d1278466e687f01431db8a5fb",
+      "Size": "405656",
+      "Homepage": "https://www.lysator.liu.se/~nisse/nettle/"
+    },
+    "libnfs": {
+      "Package": "libnfs",
+      "Version": "8.1.0",
+      "Architecture": "aarch64",
+      "Depends": "libgnutls",
+      "Filename": "pool/main/libn/libnfs/libnfs_8.1.0_aarch64.deb",
+      "SHA256": "f64bf90ea073cd0beb8edca970e0af327821d2c206fb984cbe706e2f59743580",
+      "Size": "191220",
+      "Homepage": "https://github.com/sahlberg/libnfs"
+    },
+    "libnghttp2": {
+      "Package": "libnghttp2",
+      "Version": "1.72.0",
+      "Architecture": "aarch64",
+      "Filename": "pool/main/libn/libnghttp2/libnghttp2_1.72.0_aarch64.deb",
+      "SHA256": "59107923beae72abd5f11fed7172b427e107aa9bff83e9a484ce68a49a1e1043",
+      "Size": "97964",
+      "Homepage": "https://nghttp2.org/"
+    },
+    "libnghttp3": {
+      "Package": "libnghttp3",
+      "Version": "1.20.0",
+      "Architecture": "aarch64",
+      "Filename": "pool/main/libn/libnghttp3/libnghttp3_1.20.0_aarch64.deb",
+      "SHA256": "92a887d0df5ad3a725dd79d6c7c24319ca47b8e1c3d33539136bccaac17b4cfa",
+      "Size": "73060",
+      "Homepage": "https://nghttp2.org/nghttp3/"
+    },
+    "libngtcp2": {
+      "Package": "libngtcp2",
+      "Version": "1.27.0",
+      "Architecture": "aarch64",
+      "Depends": "openssl (>= 1:4.1.1)",
+      "Filename": "pool/main/libn/libngtcp2/libngtcp2_1.27.0_aarch64.deb",
+      "SHA256": "30a30e1ad4d539fb9c2d9885bb22577c10014b9feceff8d3068e1641fb2bf5fd",
+      "Size": "179444",
+      "Homepage": "https://github.com/ngtcp2/ngtcp2"
+    },
+    "libogg": {
+      "Package": "libogg",
+      "Version": "1.3.6-1",
+      "Architecture": "aarch64",
+      "Filename": "pool/main/libo/libogg/libogg_1.3.6-1_aarch64.deb",
+      "SHA256": "4f1700a532f251ad3600f44f88cd764f1f6b0542d3343391117944b47a92802d",
+      "Size": "188636",
+      "Homepage": "https://xiph.org/ogg/"
+    },
+    "libopus": {
+      "Package": "libopus",
+      "Version": "1.6.1",
+      "Architecture": "aarch64",
+      "Filename": "pool/main/libo/libopus/libopus_1.6.1_aarch64.deb",
+      "SHA256": "005a9335ce0ec0f510bbe6e0229c901d6f920cc375fcda56461e96cef70f8ff0",
+      "Size": "191480",
+      "Homepage": "https://www.opus-codec.org/"
+    },
+    "liborc": {
+      "Package": "liborc",
+      "Version": "0.4.44",
+      "Architecture": "aarch64",
+      "Filename": "pool/main/libo/liborc/liborc_0.4.44_aarch64.deb",
+      "SHA256": "dee3318c3ad68cc437d6808c3f88ae89b381f4dc3b81f818f5066274924e02d3",
+      "Size": "284712",
+      "Homepage": "https://gstreamer.freedesktop.org/projects/orc.html"
+    },
+    "libpixman": {
+      "Package": "libpixman",
+      "Version": "0.46.4-1",
+      "Architecture": "aarch64",
+      "Filename": "pool/main/libp/libpixman/libpixman_0.46.4-1_aarch64.deb",
+      "SHA256": "364b8c82ff68f8513930e5d413459fb7c52eccc7ba75a97a8c5a38760eee8d33",
+      "Size": "157712",
+      "Homepage": "https://www.pixman.org/"
+    },
+    "libpng": {
+      "Package": "libpng",
+      "Version": "1.6.59",
+      "Architecture": "aarch64",
+      "Depends": "zlib",
+      "Filename": "pool/main/libp/libpng/libpng_1.6.59_aarch64.deb",
+      "SHA256": "32d61f0b1a60cf7283aa3a80e288737493df2c6b84c8c749606b77c94a10f2b2",
+      "Size": "195892",
+      "Homepage": "http://www.libpng.org/pub/png/libpng.html"
+    },
+    "libsamplerate": {
+      "Package": "libsamplerate",
+      "Version": "0.2.2-4",
+      "Architecture": "aarch64",
+      "Filename": "pool/main/libs/libsamplerate/libsamplerate_0.2.2-4_aarch64.deb",
+      "SHA256": "521d46cc49557c00b2d5c107da1f86f0cdda8a3a3b84bd9958bd7fc52bec2dae",
+      "Size": "973440",
+      "Homepage": "https://libsndfile.github.io/libsamplerate/"
+    },
+    "libsasl": {
+      "Package": "libsasl",
+      "Version": "2.1.28-4",
+      "Architecture": "aarch64",
+      "Depends": "libcrypt",
+      "Filename": "pool/main/libs/libsasl/libsasl_2.1.28-4_aarch64.deb",
+      "SHA256": "6d983f0de30ddddac6afe27d60ae4d4404b553af4c834eb8d57b6740cef0bfe8",
+      "Size": "95548",
+      "Homepage": "https://www.cyrusimap.org/sasl/"
+    },
+    "libslirp": {
+      "Package": "libslirp",
+      "Version": "4.9.9",
+      "Architecture": "aarch64",
+      "Depends": "glib",
+      "Filename": "pool/main/libs/libslirp/libslirp_4.9.9_aarch64.deb",
+      "SHA256": "ffeed0c9aa4f2f48c69f7d6fc882b90c8a060518be6a923c06beff854df5e951",
+      "Size": "56308",
+      "Homepage": "https://gitlab.freedesktop.org/slirp/libslirp"
+    },
+    "libsndfile": {
+      "Package": "libsndfile",
+      "Version": "1.2.2-3",
+      "Architecture": "aarch64",
+      "Depends": "libflac, libmp3lame, libmpg123, libogg, libopus, libvorbis",
+      "Filename": "pool/main/libs/libsndfile/libsndfile_1.2.2-3_aarch64.deb",
+      "SHA256": "1e1fb77b14ec26f3ff6ded069e9ec816ab7535ae5d074122c6727b0f59d8aff3",
+      "Size": "223576",
+      "Homepage": "http://www.mega-nerd.com/libsndfile"
+    },
+    "libsoxr": {
+      "Package": "libsoxr",
+      "Version": "0.1.3-8",
+      "Architecture": "aarch64",
+      "Filename": "pool/main/libs/libsoxr/libsoxr_0.1.3-8_aarch64.deb",
+      "SHA256": "a1c5f66aae3b9900e9a492b43901b2b98586870c7905feb9f3c835cc9af464be",
+      "Size": "282436",
+      "Homepage": "https://sourceforge.net/projects/soxr/"
+    },
+    "libspice-protocol": {
+      "Package": "libspice-protocol",
+      "Version": "0.14.5",
+      "Architecture": "all",
+      "Filename": "pool/main/libs/libspice-protocol/libspice-protocol_0.14.5_all.deb",
+      "SHA256": "a90a7e66b36b9c89f652e10a3a48957e403c3abf3d5b1ae57324cc1cba19a8f8",
+      "Size": "18488",
+      "Homepage": "https://www.spice-space.org/"
+    },
+    "libspice-server": {
+      "Package": "libspice-server",
+      "Version": "0.16.0-2",
+      "Architecture": "aarch64",
+      "Depends": "glib, gst-plugins-base, gstreamer, libc++, libiconv, libjpeg-turbo, liblz4, libopus, liborc, libpixman, libsasl, libspice-protocol, openssl, zlib",
+      "Filename": "pool/main/libs/libspice-server/libspice-server_0.16.0-2_aarch64.deb",
+      "SHA256": "3bd6ce8c0bfd5809be377ec29a534131618e4b129997e1889c7f0dfe7d03b4ae",
+      "Size": "272980",
+      "Homepage": "https://www.spice-space.org/"
+    },
+    "libsqlite": {
+      "Package": "libsqlite",
+      "Version": "3.55.0",
+      "Architecture": "aarch64",
+      "Depends": "zlib",
+      "Filename": "pool/main/libs/libsqlite/libsqlite_3.55.0_aarch64.deb",
+      "SHA256": "0c8374c392f60b43eb61437dae1b30d1a45807960a6b80f356a398b6b722ea3a",
+      "Size": "691112",
+      "Homepage": "https://www.sqlite.org"
+    },
+    "libssh": {
+      "Package": "libssh",
+      "Version": "0.12.2-1",
+      "Architecture": "aarch64",
+      "Depends": "openssl, zlib",
+      "Filename": "pool/main/libs/libssh/libssh_0.12.2-1_aarch64.deb",
+      "SHA256": "daf76878131226ab94e0c8227caa81373f3e3e92735fd48ef963bb412e02e5f6",
+      "Size": "234772",
+      "Homepage": "https://www.libssh.org/"
+    },
+    "libssh2": {
+      "Package": "libssh2",
+      "Version": "1.11.1-3",
+      "Architecture": "aarch64",
+      "Depends": "openssl (>= 1:4.1.1), zlib",
+      "Filename": "pool/main/libs/libssh2/libssh2_1.11.1-3_aarch64.deb",
+      "SHA256": "7116d89d473ea508412204f9ee3cb318274bacd96b49218b3d4193778aa3e0f8",
+      "Size": "219300",
+      "Homepage": "https://www.libssh2.org"
+    },
+    "libtasn1": {
+      "Package": "libtasn1",
+      "Version": "4.21.0",
+      "Architecture": "aarch64",
+      "Filename": "pool/main/libt/libtasn1/libtasn1_4.21.0_aarch64.deb",
+      "SHA256": "1d02de3a7e5ef4ff7d893597091176b8ddf135f1ddfacff951f76c18711a7342",
+      "Size": "101344",
+      "Homepage": "https://www.gnu.org/software/libtasn1/"
+    },
+    "libtheora": {
+      "Package": "libtheora",
+      "Version": "1.2.0-1",
+      "Architecture": "aarch64",
+      "Depends": "libogg, libvorbis",
+      "Filename": "pool/main/libt/libtheora/libtheora_1.2.0-1_aarch64.deb",
+      "SHA256": "9d4582f14f71df7a48101ee05297a57a898654ead55ef10ca4d73e254151b1e8",
+      "Size": "132020",
+      "Homepage": "https://www.theora.org/"
+    },
+    "libtiff": {
+      "Package": "libtiff",
+      "Version": "4.7.2",
+      "Architecture": "aarch64",
+      "Depends": "libc++, libjpeg-turbo, liblzma, zlib, zstd",
+      "Filename": "pool/main/libt/libtiff/libtiff_4.7.2_aarch64.deb",
+      "SHA256": "998c583d65d7d42dcb177548a218545661f02385a51bb9f5c24f0da4fd046574",
+      "Size": "869912",
+      "Homepage": "http://www.simplesystems.org/libtiff/"
+    },
+    "libunbound": {
+      "Package": "libunbound",
+      "Version": "1.26.3-1",
+      "Architecture": "aarch64",
+      "Depends": "libevent, libnghttp2, libngtcp2 (>= 1.26.0-1), openssl (>= 1:4.1.1), resolv-conf",
+      "Filename": "pool/main/libu/libunbound/libunbound_1.26.3-1_aarch64.deb",
+      "SHA256": "6fd0741aa74f98c2e78fb9bca1863ff8d91697b1eb7d3f433ea2abf0e0800aad",
+      "Size": "387712",
+      "Homepage": "https://unbound.net/"
+    },
+    "libunistring": {
+      "Package": "libunistring",
+      "Version": "1.5",
+      "Architecture": "aarch64",
+      "Depends": "libandroid-support, libiconv",
+      "Filename": "pool/main/libu/libunistring/libunistring_1.5_aarch64.deb",
+      "SHA256": "8853ca1421d6472046a0683d53084b26db1caa50a3aa2bf6422a1276c7dba69b",
+      "Size": "574056",
+      "Homepage": "https://www.gnu.org/software/libunistring/"
+    },
+    "libusb": {
+      "Package": "libusb",
+      "Version": "1.0.30",
+      "Architecture": "aarch64",
+      "Filename": "pool/main/libu/libusb/libusb_1.0.30_aarch64.deb",
+      "SHA256": "b8db930e478bf30e91a709da9ad2560b600a30ab2c0afd05d611b5d962a21b31",
+      "Size": "59824",
+      "Homepage": "https://libusb.info/"
+    },
+    "libusbredir": {
+      "Package": "libusbredir",
+      "Version": "0.15.0",
+      "Architecture": "aarch64",
+      "Depends": "glib, libusb",
+      "Filename": "pool/main/libu/libusbredir/libusbredir_0.15.0_aarch64.deb",
+      "SHA256": "30577db7759dbc165b82ed089426da192e4eb278ea204e1216fe34e386b705c3",
+      "Size": "35852",
+      "Homepage": "https://www.spice-space.org/"
+    },
+    "libvorbis": {
+      "Package": "libvorbis",
+      "Version": "1.3.7-4",
+      "Architecture": "aarch64",
+      "Depends": "libogg",
+      "Filename": "pool/main/libv/libvorbis/libvorbis_1.3.7-4_aarch64.deb",
+      "SHA256": "6bfd70c4b570b85594bd06116b75a6f8109ec58cbc123e938b630a6eefdedf4e",
+      "Size": "261740",
+      "Homepage": "https://xiph.org/vorbis/"
+    },
+    "libwebp": {
+      "Package": "libwebp",
+      "Version": "1.6.0.0.0.1+really1.6.0",
+      "Architecture": "aarch64",
+      "Depends": "giflib, libjpeg-turbo, libpng, libtiff, zlib",
+      "Filename": "pool/main/libw/libwebp/libwebp_1.6.0.0.0.1+really1.6.0_aarch64.deb",
+      "SHA256": "8ba7fcfadd1a9957a7632c6407d6ef3e41d34dbd96a41769b245592ed4559045",
+      "Size": "329548",
+      "Homepage": "https://github.com/webmproject/libwebp"
+    },
+    "libwebrtc-audio-processing": {
+      "Package": "libwebrtc-audio-processing",
+      "Version": "2.1",
+      "Architecture": "aarch64",
+      "Depends": "libc++, abseil-cpp",
+      "Filename": "pool/main/libw/libwebrtc-audio-processing/libwebrtc-audio-processing_2.1_aarch64.deb",
+      "SHA256": "42d9e12e057dbbbbd513cab67a902ebff0f991c4b1cfe58a42374ab18c278be0",
+      "Size": "325772",
+      "Homepage": "https://www.freedesktop.org/software/pulseaudio/webrtc-audio-processing/"
+    },
+    "libx11": {
+      "Package": "libx11",
+      "Version": "1.8.14",
+      "Architecture": "aarch64",
+      "Depends": "libandroid-support, libxcb, xorgproto",
+      "Filename": "pool/main/libx/libx11/libx11_1.8.14_aarch64.deb",
+      "SHA256": "c5206ee9cc26a63985d110b57bc24f23c7c97505e6100c4d6a8547a1aeed5532",
+      "Size": "1910512",
+      "Homepage": "https://xorg.freedesktop.org/"
+    },
+    "libxau": {
+      "Package": "libxau",
+      "Version": "1.0.12-2",
+      "Architecture": "aarch64",
+      "Filename": "pool/main/libx/libxau/libxau_1.0.12-2_aarch64.deb",
+      "SHA256": "2d86bed61ce89dd8fdb55e565aede10155f2ce3adaccb61d5f1375aec3314083",
+      "Size": "9120",
+      "Homepage": "https://xorg.freedesktop.org/"
+    },
+    "libxcb": {
+      "Package": "libxcb",
+      "Version": "1.17.0-1",
+      "Architecture": "aarch64",
+      "Depends": "libxau, libxdmcp",
+      "Filename": "pool/main/libx/libxcb/libxcb_1.17.0-1_aarch64.deb",
+      "SHA256": "191c3642b6a8c754bc75b69b94a81858ecb5f18766dc085aff55559b8087ad34",
+      "Size": "913948",
+      "Homepage": "https://xcb.freedesktop.org/"
+    },
+    "libxdmcp": {
+      "Package": "libxdmcp",
+      "Version": "1.1.5-2",
+      "Architecture": "aarch64",
+      "Filename": "pool/main/libx/libxdmcp/libxdmcp_1.1.5-2_aarch64.deb",
+      "SHA256": "caea0cf5c0028af0840774094b8900ef7afffd8f9bbd7b1abfbe66851f0d6077",
+      "Size": "24460",
+      "Homepage": "https://xorg.freedesktop.org/"
+    },
+    "libxext": {
+      "Package": "libxext",
+      "Version": "1.3.7",
+      "Architecture": "aarch64",
+      "Depends": "libx11",
+      "Filename": "pool/main/libx/libxext/libxext_1.3.7_aarch64.deb",
+      "SHA256": "6e98a24e0d1996d25f7db8d70ecae02cfe5fc146343428a065149003454c7fc9",
+      "Size": "98008",
+      "Homepage": "https://xorg.freedesktop.org/"
+    },
+    "libxft": {
+      "Package": "libxft",
+      "Version": "2.3.9-1",
+      "Architecture": "aarch64",
+      "Depends": "fontconfig, freetype, libx11, libxrender",
+      "Filename": "pool/main/libx/libxft/libxft_2.3.9-1_aarch64.deb",
+      "SHA256": "50e13e49e55dc0246a8b2ead0f84679bc674cd09ffc0e3e60e885f6886cbe2fd",
+      "Size": "47968",
+      "Homepage": "https://xorg.freedesktop.org/"
+    },
+    "libxi": {
+      "Package": "libxi",
+      "Version": "1.8.4",
+      "Architecture": "aarch64",
+      "Depends": "libx11, libxext",
+      "Filename": "pool/main/libx/libxi/libxi_1.8.4_aarch64.deb",
+      "SHA256": "58a19a659db5a90c1557ab5c2ddd7b1c3449898e2dcbf6ffbc14ec02db56cba1",
+      "Size": "141860",
+      "Homepage": "https://xorg.freedesktop.org/"
+    },
+    "libxml2": {
+      "Package": "libxml2",
+      "Version": "2.15.4-1",
+      "Architecture": "aarch64",
+      "Depends": "libandroid-glob, libiconv, zlib",
+      "Filename": "pool/main/libx/libxml2/libxml2_2.15.4-1_aarch64.deb",
+      "SHA256": "d315861bbcf716cfb088f53cddab9fb6a96430cc66769f79774cc69c2f53bcff",
+      "Size": "442652",
+      "Homepage": "https://gitlab.gnome.org/GNOME/libxml2/-/wikis/home"
+    },
+    "libxrender": {
+      "Package": "libxrender",
+      "Version": "0.9.13",
+      "Architecture": "aarch64",
+      "Depends": "libx11",
+      "Filename": "pool/main/libx/libxrender/libxrender_0.9.13_aarch64.deb",
+      "SHA256": "66b96ac572a9133836b638fb773b0dde4980541d9c49279a75a9ebace8f827c8",
+      "Size": "24728",
+      "Homepage": "https://xorg.freedesktop.org/"
+    },
+    "libxv": {
+      "Package": "libxv",
+      "Version": "1.0.13-1",
+      "Architecture": "aarch64",
+      "Depends": "libx11, libxext",
+      "Filename": "pool/main/libx/libxv/libxv_1.0.13-1_aarch64.deb",
+      "SHA256": "b780f484f05c3e83e694ac819bf62b941473cdf1307fcd48157e3829353b9a00",
+      "Size": "31692",
+      "Homepage": "https://xorg.freedesktop.org/"
+    },
+    "mtools": {
+      "Package": "mtools",
+      "Version": "4.0.50",
+      "Architecture": "aarch64",
+      "Depends": "libandroid-support, libiconv",
+      "Filename": "pool/main/m/mtools/mtools_4.0.50_aarch64.deb",
+      "SHA256": "2e18b7e7e6bbdaf3fa7073b29638b1bedcad14af06439d63dbbc518e88e30cf7",
+      "Size": "137764",
+      "Homepage": "https://www.gnu.org/software/mtools/"
+    },
+    "ncurses": {
+      "Package": "ncurses",
+      "Version": "6.6.20260307+really6.5.20250830",
+      "Architecture": "aarch64",
+      "Filename": "pool/main/n/ncurses/ncurses_6.6.20260307+really6.5.20250830_aarch64.deb",
+      "SHA256": "f44bbfdc3d42ec0217bffa978309390e59cea5a48a9a83226d4a496c42ad0b99",
+      "Size": "557792",
+      "Homepage": "https://invisible-island.net/ncurses/"
+    },
+    "ncurses-ui-libs": {
+      "Package": "ncurses-ui-libs",
+      "Version": "6.6.20260307+really6.5.20250830",
+      "Architecture": "aarch64",
+      "Depends": "ncurses (= 6.6.20260307+really6.5.20250830)",
+      "Filename": "pool/main/n/ncurses-ui-libs/ncurses-ui-libs_6.6.20260307+really6.5.20250830_aarch64.deb",
+      "SHA256": "7393f369009be189b3d4ec1f9b16ebd57621d6a1b22949ae07685573950d1f37",
+      "Size": "32940",
+      "Homepage": "https://invisible-island.net/ncurses/"
+    },
+    "openjpeg": {
+      "Package": "openjpeg",
+      "Version": "2.5.4",
+      "Architecture": "aarch64",
+      "Filename": "pool/main/o/openjpeg/openjpeg_2.5.4_aarch64.deb",
+      "SHA256": "93ad32c8caa0eb8943e2dd86b5c2eaf48a767709a3fa069a5b670d948656c7d8",
+      "Size": "149728",
+      "Homepage": "https://www.openjpeg.org/"
+    },
+    "openssl": {
+      "Package": "openssl",
+      "Version": "1:4.1.1",
+      "Architecture": "aarch64",
+      "Depends": "ca-certificates, openssl3, zlib",
+      "Filename": "pool/main/o/openssl/openssl_1:4.1.1_aarch64.deb",
+      "SHA256": "7fc9cc8ce4e8212cabb70d782dbfdebffab1a42a5f9aee15b706be19e51a5368",
+      "Size": "2540828",
+      "Homepage": "https://www.openssl.org/"
+    },
+    "openssl3": {
+      "Package": "openssl3",
+      "Version": "3.6.5",
+      "Architecture": "aarch64",
+      "Depends": "ca-certificates, zlib",
+      "Filename": "pool/main/o/openssl3/openssl3_3.6.5_aarch64.deb",
+      "SHA256": "8efc6eb4dc623d669ede8da9c05a52e263ea676d394cc6560cfade0d55ffdcf4",
+      "Size": "2482728",
+      "Homepage": "https://www.openssl.org/"
+    },
+    "p11-kit": {
+      "Package": "p11-kit",
+      "Version": "0.26.6",
+      "Architecture": "aarch64",
+      "Depends": "libffi, libtasn1",
+      "Filename": "pool/main/p/p11-kit/p11-kit_0.26.6_aarch64.deb",
+      "SHA256": "e6a305edbfcf6a907bd1f09bedbcbbb06ca7784116300bd297a769c971595424",
+      "Size": "483852",
+      "Homepage": "https://p11-glue.github.io/p11-glue/p11-kit.html"
+    },
+    "pango": {
+      "Package": "pango",
+      "Version": "1.59.0",
+      "Architecture": "aarch64",
+      "Depends": "fontconfig, freetype, fribidi, glib, harfbuzz, libcairo, libx11, libxft, libxrender",
+      "Filename": "pool/main/p/pango/pango_1.59.0_aarch64.deb",
+      "SHA256": "4659761783bda632cea9097ce60eb963d4caf19e6299e8d78b9563b630c39130",
+      "Size": "371764",
+      "Homepage": "https://www.gtk.org/docs/architecture/pango"
+    },
+    "pcre2": {
+      "Package": "pcre2",
+      "Version": "10.50",
+      "Architecture": "aarch64",
+      "Filename": "pool/main/p/pcre2/pcre2_10.50_aarch64.deb",
+      "SHA256": "969ac071b689f7b18aff3443270be8ad87d10c55378de7d0acae86399fb292ee",
+      "Size": "1096116",
+      "Homepage": "https://pcre2project.github.io/pcre2/"
+    },
+    "pulseaudio": {
+      "Package": "pulseaudio",
+      "Version": "17.0-5",
+      "Architecture": "aarch64",
+      "Depends": "dbus, libandroid-stub, libandroid-execinfo, libandroid-glob, libc++, libltdl, libsndfile, libsoxr, libwebrtc-audio-processing, speexdsp",
+      "Filename": "pool/main/p/pulseaudio/pulseaudio_17.0-5_aarch64.deb",
+      "SHA256": "4e110e32007fee5aaf67cfa2f35ae67c11ed53f45da857d0def426e2ca66f8c8",
+      "Size": "848676",
+      "Homepage": "https://www.freedesktop.org/wiki/Software/PulseAudio"
+    },
+    "python": {
+      "Package": "python",
+      "Version": "3.14.11",
+      "Architecture": "aarch64",
+      "Depends": "gdbm, libandroid-posix-semaphore, libandroid-support, libbz2, libcrypt, libexpat, libffi, liblzma, libsqlite, ncurses, ncurses-ui-libs, openssl (>= 1:4.1.1), readline, zlib, zstd",
+      "Filename": "pool/main/p/python/python_3.14.11_aarch64.deb",
+      "SHA256": "d04ae745668ec828ac98aa2761111dc98e3cb7d879a4d1cb13ef0d80022dc1a4",
+      "Size": "4901048",
+      "Homepage": "https://python.org/"
+    },
+    "qemu-common": {
+      "Package": "qemu-common",
+      "Version": "1:11.1.4",
+      "Architecture": "aarch64",
+      "Depends": "glib, libbz2, libcap-ng, libcurl, libgmp, libgnutls, libnettle, libnfs, libpixman, libssh, zlib, zstd",
+      "Filename": "pool/main/q/qemu-common/qemu-common_1:11.1.4_aarch64.deb",
+      "SHA256": "0e20a962c928a179fb1e580fb1a66070397186e3d5e26e578c45088f0a6c8690",
+      "Size": "21131792",
+      "Homepage": "https://www.qemu.org"
+    },
+    "qemu-system-i386-headless": {
+      "Package": "qemu-system-i386-headless",
+      "Version": "1:11.1.4",
+      "Architecture": "aarch64",
+      "Depends": "alsa-lib, dtc, glib, jack2, libbz2, libcurl, libdw, libgmp, libgnutls, libiconv, libjpeg-turbo, liblzo, libnettle, libnfs, libpixman, libpng, libslirp, libspice-server, libssh, libusb, libusbredir, ncurses, pulseaudio, qemu-common, resolv-conf, zlib, zstd",
+      "Filename": "pool/main/q/qemu-system-i386-headless/qemu-system-i386-headless_1:11.1.4_aarch64.deb",
+      "SHA256": "24c8f41f19ae4c157a9233fef349cbf1552740ed9c6b17d0d52a276c26eec50c",
+      "Size": "2701620",
+      "Homepage": "https://www.qemu.org"
+    },
+    "readline": {
+      "Package": "readline",
+      "Version": "8.3.6",
+      "Architecture": "aarch64",
+      "Depends": "libandroid-support, ncurses",
+      "Filename": "pool/main/r/readline/readline_8.3.6_aarch64.deb",
+      "SHA256": "616cc73009bc0223f61caed8dd09455714455aa5ea5e180126e2f69c4c775136",
+      "Size": "294164",
+      "Homepage": "https://tiswww.case.edu/php/chet/readline/rltop.html"
+    },
+    "resolv-conf": {
+      "Package": "resolv-conf",
+      "Version": "1.3-1",
+      "Architecture": "all",
+      "Filename": "pool/main/r/resolv-conf/resolv-conf_1.3-1_all.deb",
+      "SHA256": "0305ab0dfde3fdc5adafb673f4b920d20f4532a19cbfa9981429e2428601e974",
+      "Size": "1012",
+      "Homepage": "https://man7.org/linux/man-pages/man5/resolv.conf.5.html"
+    },
+    "speexdsp": {
+      "Package": "speexdsp",
+      "Version": "1.2.1-1",
+      "Architecture": "aarch64",
+      "Filename": "pool/main/s/speexdsp/speexdsp_1.2.1-1_aarch64.deb",
+      "SHA256": "21cd5d122a8d24dffb9b2926dff7059f8f42cde7c5a91f27ea5c9b4f40356be0",
+      "Size": "37332",
+      "Homepage": "https://speex.org/"
+    },
+    "tesseract": {
+      "Package": "tesseract",
+      "Version": "5.5.6",
+      "Architecture": "aarch64",
+      "Depends": "fontconfig, glib, harfbuzz, leptonica, libandroid-glob, libandroid-posix-semaphore, libarchive, libc++, libcairo, libcurl, libicu, pango",
+      "Filename": "pool/main/t/tesseract/tesseract_5.5.6_aarch64.deb",
+      "SHA256": "dc78ab758a9c3fa8e3e9065e0c7e26e6cc0a762f9610da5d3f2e36c21b9a69b5",
+      "Size": "9787832",
+      "Homepage": "https://github.com/tesseract-ocr/tesseract"
+    },
+    "ttf-dejavu": {
+      "Package": "ttf-dejavu",
+      "Version": "2.37-8",
+      "Architecture": "all",
+      "Filename": "pool/main/t/ttf-dejavu/ttf-dejavu_2.37-8_all.deb",
+      "SHA256": "3fa9352d528cb19aebcdd2de5d1fb0cb67b201be3ae264207fc1a277d2cfd6da",
+      "Size": "2468280",
+      "Homepage": "https://dejavu-fonts.github.io/"
+    },
+    "xorg-util-macros": {
+      "Package": "xorg-util-macros",
+      "Version": "1.20.2",
+      "Architecture": "all",
+      "Filename": "pool/main/x/xorg-util-macros/xorg-util-macros_1.20.2_all.deb",
+      "SHA256": "11765ad1a6f181e36f807464f7b4360593d847dce245202a393eb2ca156520d0",
+      "Size": "21948",
+      "Homepage": "https://xorg.freedesktop.org/"
+    },
+    "xorgproto": {
+      "Package": "xorgproto",
+      "Version": "2026.1",
+      "Architecture": "all",
+      "Depends": "xorg-util-macros",
+      "Filename": "pool/main/x/xorgproto/xorgproto_2026.1_all.deb",
+      "SHA256": "2463651143a386eba0d7baebac87ca5d2db5239d36cf38f9b2086f3c1bfdcbce",
+      "Size": "249848",
+      "Homepage": "https://xorg.freedesktop.org/"
+    },
+    "zlib": {
+      "Package": "zlib",
+      "Version": "1.4",
+      "Architecture": "aarch64",
+      "Filename": "pool/main/z/zlib/zlib_1.4_aarch64.deb",
+      "SHA256": "e3027565ae50bcd8ba5113c988b589754ae192c9cc3e6afbe3e4ed7c06b2598e",
+      "Size": "63780",
+      "Homepage": "https://www.zlib.net/"
+    },
+    "zstd": {
+      "Package": "zstd",
+      "Version": "1.6.0",
+      "Architecture": "aarch64",
+      "Depends": "liblzma, zlib",
+      "Filename": "pool/main/z/zstd/zstd_1.6.0_aarch64.deb",
+      "SHA256": "c487af7d68664585cc5187330acc7a7a054614cb742fcbb1d8a62e214bb3368a",
+      "Size": "321312",
+      "Homepage": "https://github.com/facebook/zstd"
+    }
+  }
+}
