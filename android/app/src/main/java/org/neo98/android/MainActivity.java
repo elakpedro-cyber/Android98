@@ -1137,7 +1137,7 @@ public final class MainActivity extends AppCompatActivity {
         float x=f<0?0:e.getX(f),y=f<0?0:e.getY(f);
         int[] point=f<0?new int[]{0,0}:map(x,y);
         if(point==null)return;
-        gesturePointer.move(f<0?-1:first,point[0],point[1],x,y,q<0?-1:second,q<0?0:e.getX(q),q<0?0:e.getY(q),guestScale());
+        gesturePointer.move(f<0?-1:first,point[0],point[1],x,y,q<0?-1:second,q<0?0:e.getX(q),q<0?0:e.getY(q),guestScale(),e.getEventTime());
     }
     private boolean onGuestPointer(MotionEvent e) {
         if(!running || scrollMode || frameWidth<=0 || frameHeight<=0) return false;

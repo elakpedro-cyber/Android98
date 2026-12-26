@@ -14,7 +14,7 @@ final class GesturePointer {
         void wheel(int delta);
     }
 
-    private static final long TAP_MS=500;
+    private static final long TAP_MS=500, DRAG_MS=1000;
     private final Sink sink;
     private InputProfile mode=InputProfile.DESKTOP;
     private int first=-1, second=-1, anchorX,anchorY,lastX,lastY,held;
@@ -49,7 +49,7 @@ final class GesturePointer {
         second=id; paired=true;
         chordEligible=mode!=InputProfile.DIRECT && held==0 && !cursorMoving
             && !far(firstRawX-startX,firstRawY-startY) && elapsed(timeMs)<=TAP_MS;
-        if(held!=0)absolute(lastX,lastY,0);
+        if(held!=0)releaseHeld();
         pairFirstX=lastRawX=firstRawX; pairFirstY=lastRawY=firstRawY;
         pairSecondX=secondX=rawX; pairSecondY=secondY=rawY;
         pairStartY=lastCentroidY=(firstRawY+rawY)*0.5f;
@@ -57,7 +57,7 @@ final class GesturePointer {
     }
 
     void move(int id,int guestX,int guestY,float rawX,float rawY,
-              int secondId,float secondRawX,float secondRawY,float guestScale) {
+              int secondId,float secondRawX,float secondRawY,float guestScale,long timeMs) {
         if(!active)return;
         if(waitingAll){
             if(paired){
@@ -76,20 +76,23 @@ final class GesturePointer {
             pairedMove(rawX,rawY,secondRawX,secondRawY);
             return;
         }
-        singleMove(guestX,guestY,rawX,rawY);
+        singleMove(guestX,guestY,rawX,rawY,timeMs);
     }
 
-    private void singleMove(int x,int y,float rawX,float rawY) {
+    private void singleMove(int x,int y,float rawX,float rawY,long timeMs) {
         if(mode==InputProfile.CURSOR){
             if(!cursorMoving){
                 if(!far(rawX-startX,rawY-startY))return;
                 cursorMoving=true;
+                // A stationary one-finger hold followed by motion grabs at the
+                // current guest cursor, not the physical finger position.
+                if(elapsed(timeMs)>=DRAG_MS){held=1;sink.relative(0,0,held);}
             }
             rx+=(rawX-lastRawX)/scale; ry+=(rawY-lastRawY)/scale;
             lastRawX=rawX; lastRawY=rawY;
             int dx=(int)rx,dy=(int)ry;
             rx-=dx;ry-=dy;
-            if(dx!=0||dy!=0)sink.relative(dx,dy,0);
+            if(dx!=0||dy!=0)sink.relative(dx,dy,held);
             return;
         }
         if(mode==InputProfile.DESKTOP&&held==0){
@@ -159,8 +162,9 @@ final class GesturePointer {
         }
         if(id==first&&!waitingAll){
             if(mode==InputProfile.CURSOR){
-                if(finite(rawX,rawY))singleMove(guestX,guestY,rawX,rawY);
-                if(!cursorMoving&&elapsed(timeMs)<=TAP_MS){
+                if(finite(rawX,rawY))singleMove(guestX,guestY,rawX,rawY,timeMs);
+                if(held!=0)releaseHeld();
+                else if(!cursorMoving&&elapsed(timeMs)<=TAP_MS){
                     sink.relative(0,0,1);sink.relative(0,0,0);
                 }
             }else if(mode==InputProfile.DESKTOP){
@@ -175,19 +179,23 @@ final class GesturePointer {
             waitingAll=true;
         }
         if(allUp){
-            if(held!=0)absolute(lastX,lastY,0);
+            if(held!=0)releaseHeld();
             reset();
         }
     }
 
     void cancel(){
-        if(active&&held!=0)absolute(lastX,lastY,0);
+        if(active&&held!=0)releaseHeld();
         reset();
     }
     int primary(){return active?first:-1;}
     int secondary(){return active&&paired?second:-1;}
     private void absolute(int x,int y,int buttons){
         lastX=x;lastY=y;held=buttons;sink.pointer(x,y,buttons);
+    }
+    private void releaseHeld(){
+        if(mode==InputProfile.CURSOR){held=0;sink.relative(0,0,0);}
+        else absolute(lastX,lastY,0);
     }
     private boolean far(float x,float y){return x*x+y*y>=slop*slop;}
     private long elapsed(long timeMs){return timeMs>=downTime?timeMs-downTime:Long.MAX_VALUE;}

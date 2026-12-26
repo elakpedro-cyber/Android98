@@ -41,11 +41,14 @@ void Queue(InputEvent event)
     std::lock_guard<std::mutex> lock(input_mutex);
     if (!interactive_active) return;
     // Keep button transitions and key events; coalesce adjacent pointer moves.
+    // In particular, a zero-delta relative button-down must precede motion
+    // so dragging starts at the old cursor position, not at its destination.
     if (event.kind == InputEvent::Pointer && !input_queue.empty() &&
         input_queue.back().kind == InputEvent::Pointer && input_queue.back().c == event.c)
         input_queue.back() = event;
     else if(event.kind==InputEvent::Relative && !input_queue.empty() &&
-            input_queue.back().kind==InputEvent::Relative && input_queue.back().c==event.c){
+            input_queue.back().kind==InputEvent::Relative && input_queue.back().c==event.c &&
+            (input_queue.back().a!=0 || input_queue.back().b!=0) && (event.a!=0 || event.b!=0)){
         auto &last=input_queue.back();
         last.a=std::clamp(last.a+event.a,-32768,32767);
         last.b=std::clamp(last.b+event.b,-32768,32767);

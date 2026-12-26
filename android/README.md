@@ -73,3 +73,6 @@ The pure Java test classes in android/tests cover ZIP import and touch/key mappi
 ## 0.4.4 adaptive display cadence
 - Automatic frame pacing up to 165 Hz. The device's active display refresh and sustained Android VSync callback cadence govern the target, rather than the list of supported modes. No forced display mode or external app setting changes.
 - Native composition and the Android preview adapt while running; the Back controls show reported, observed and effective frequencies. The measured target is a scheduling limit, not a guarantee of application or GPU FPS.
+
+## 0.4.5 cursor long-hold drag
+- In Cursor mode, hold one finger stationary for 1 second and move; relative mouse motion is sent with LMB held at the existing cursor. Release, cancel, or a second finger releases LMB. Ordinary taps, motion, and two-finger scroll remain unchanged.
