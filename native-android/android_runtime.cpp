@@ -137,9 +137,9 @@ static int Run(const char *drive_c, const char *guest_exe, const char *output_di
         if (interactive && std::chrono::steady_clock::now() >= next_frame) {
             session.app->SyncSurfaces();
             User::Render();
-            int w=0,h=0; User::PixelsSize(w,h);
+            int w=0,h=0;
             const auto *pixels=reinterpret_cast<const unsigned char*>(session.app->ConsolePixels());
-            if(pixels){w=800;h=600;}else pixels=User::Pixels();
+            if(pixels){w=800;h=600;}else { pixels=User::Pixels(); User::PixelsSize(w,h); }
             // Some guests briefly have no materialized surface on startup.
             // The UI retains its last good picture until the next one.
             AndroidFrame::Publish(pixels,w,h);
@@ -287,4 +287,12 @@ extern "C" JNIEXPORT jlong JNICALL Java_org_neo98_android_NativeBridge_nativeFra
 extern "C" JNIEXPORT jlong JNICALL Java_org_neo98_android_NativeBridge_nativeCopyFrame(JNIEnv *env,jobject,jobject bitmap,jlong last)
 {
     return AndroidFrame::Copy(env,bitmap,last);
+}
+extern "C" JNIEXPORT jlong JNICALL Java_org_neo98_android_NativeBridge_nativeCopyPixels(JNIEnv *env,jobject,jintArray pixels,jint w,jint h,jlong last)
+{
+    return AndroidFrame::CopyPixels(env,pixels,w,h,last);
+}
+extern "C" JNIEXPORT void JNICALL Java_org_neo98_android_NativeBridge_nativeResetFrame(JNIEnv *,jobject)
+{
+    AndroidFrame::Reset();
 }

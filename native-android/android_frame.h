@@ -37,6 +37,21 @@ inline jlong Info() {
     std::lock_guard<std::mutex> lock(mutex);
     return width&&height?Stamp():0;
 }
+inline jlong CopyPixels(JNIEnv *env,jintArray array,jint w,jint h,jlong last) {
+    if(!array || w<=0 || h<=0)return 0;
+    std::lock_guard<std::mutex> lock(mutex);
+    if(!width || !height || width!=static_cast<unsigned>(w) ||
+       height!=static_cast<unsigned>(h) || last==Stamp() ||
+       env->GetArrayLength(array)!=static_cast<jsize>(bgra.size()))return 0;
+    // Android Bitmap.setPixels accepts non-premultiplied ARGB integers.
+    // Unlike native pixel locking this also reliably updates HWUI's texture
+    // generation when the same mutable Bitmap is displayed repeatedly.
+    std::vector<jint> argb(bgra.size());
+    for(size_t i=0;i<bgra.size();++i)
+        argb[i]=static_cast<jint>(bgra[i]|0xff000000u);
+    env->SetIntArrayRegion(array,0,static_cast<jsize>(argb.size()),argb.data());
+    return env->ExceptionCheck()?0:Stamp();
+}
 inline jlong Copy(JNIEnv *env,jobject bitmap,jlong last) {
     if(!bitmap)return 0;
     AndroidBitmapInfo info{};

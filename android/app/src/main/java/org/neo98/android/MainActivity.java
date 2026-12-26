@@ -51,7 +51,7 @@ public final class MainActivity extends Activity {
     private boolean scrollMode, fullscreenDesktop;
     private int savedOrientation;
     private int mouseMode=1, pointerButtons=0, frameWidth=0, frameHeight=0;
-    private long frameStamp=0; private Bitmap liveFrame;
+    private long frameStamp=0; private Bitmap liveFrame; private int[] livePixels;
     private final android.os.Handler frameHandler=new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable pollFrame=new Runnable() {
         @Override public void run() {
@@ -575,8 +575,10 @@ public final class MainActivity extends Activity {
             boolean firstFrame=frameWidth==0;
             boolean newBitmap=liveFrame==null || liveFrame.getWidth()!=w || liveFrame.getHeight()!=h;
             Bitmap frame=newBitmap?Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888):liveFrame;
-            long copied=NativeBridge.nativeCopyFrame(frame,frameStamp);
+            if(livePixels==null || livePixels.length!=w*h)livePixels=new int[w*h];
+            long copied=NativeBridge.nativeCopyPixels(livePixels,w,h,frameStamp);
             if(copied==0) return;
+            frame.setPixels(livePixels,0,w,0,0,w,h);
             frameStamp=copied; frameWidth=w; frameHeight=h;
             if(newBitmap) { liveFrame=frame; preview.setImageBitmap(frame); }
             preview.invalidate(); preview.setVisibility(View.VISIBLE);
@@ -676,7 +678,7 @@ public final class MainActivity extends Activity {
     private void launchExecutable(String exe, boolean desktop) {
         if (!NativeBridge.available() || exe == null || busy || !executables.contains(exe)) return;
 
-        busy=true; running=true; frameStamp=0; liveFrame=null; frameWidth=frameHeight=0; pointerButtons=0; scrollMode=false; touchModeButton.setText("Touch: Mouse"); stopButton.setEnabled(true); refresh(); preview.setVisibility(View.GONE); preview.setImageDrawable(null);
+        busy=true; running=true; NativeBridge.nativeResetFrame(); frameStamp=0; liveFrame=null; livePixels=null; frameWidth=frameHeight=0; pointerButtons=0; scrollMode=false; touchModeButton.setText("Touch: Mouse"); stopButton.setEnabled(true); refresh(); preview.setVisibility(View.GONE); preview.setImageDrawable(null);
         if(desktop) enterDesktopFullscreen(); frameHandler.postDelayed(pollFrame,300);
         detail.setText("Running C:\\"+exe.replace('/','\\')+" …");
         worker.execute(() -> {
