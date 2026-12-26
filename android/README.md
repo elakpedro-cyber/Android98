@@ -6,6 +6,7 @@ This Android ARM64 app embeds Neo98's native runtime; it is not a Termux wrapper
 
 - Android 9.0 or newer on AArch64 (arm64-v8a).
 - Install the APK built with the development signer.
+- **Language**: System default, English or Russian (Android per-app language); this affects the launcher, not the installed guest Windows.
 - **Appearance**: System default, Light or Dark. Your choice is saved locally and changes only the Android launcher, never the Windows guest.
 - Optionally use **Test x86 runtime** to verify a small native x86 CPU instruction sequence before importing Windows; this is not a Windows guest test.
 - Select **Choose Windows 98 SE ISO**, supply your own compatible setup image and genuine product key, and choose **Install Windows 98** when this native build supports setup. Progress and cancellation are available. The Java UI does not save the key, and a failed or canceled installation does not replace the existing drive.
@@ -50,3 +51,7 @@ The pure Java test classes in android/tests cover ZIP import and touch/key mappi
 - Google Material Components 1.13.0 with Theme.Material3.DayNight, MaterialButton, MaterialCardView, MaterialToolbar, MaterialAlertDialogBuilder, TextInputLayout and LinearProgressIndicator. Persisted system/light/dark modes; theme switches do not alter the Windows drive.
 - UI resources are built by AGP before native payload insertion; FEX, Vulkan, the installer ZIP and probes remain byte-identical to 0.3.8.
 - Physical-device QA confirmed first launch, light/dark/system selection, persisted dark mode after process restart and corrected outlined key input. The verified native installer is reused within the same process on theme-only recreation.
+
+## 0.4.0 Russian translation
+- 189 paired English/Russian resources and standard Android per-app locale support, including automatic system language and manual selection. Includes launcher controls, setup/import instructions, messages, profiles, dialogs and common native/installer status prefixes. Raw diagnostic details and guest Windows remain unchanged.
+- Resource references and APK localeConfig verified; all native payload and installer/probe assets are byte-identical to 0.3.9 (Gradle baseline profiles differ).

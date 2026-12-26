@@ -1,0 +1,191 @@
+<resources>
+    <string name="theme_dark" formatted="false">"Dark"</string>
+    <string name="theme_light" formatted="false">"Light"</string>
+    <string name="theme_system" formatted="false">"System"</string>
+    <string name="system_default" formatted="false">"System default"</string>
+    <string name="appearance" formatted="false">"Appearance"</string>
+    <string name="change_appearance" formatted="false">"Change appearance?"</string>
+    <string name="unsaved_key" formatted="false">"The unsaved product key will be cleared. Your installed Windows drive will not change."</string>
+    <string name="change_theme" formatted="false">"Change theme"</string>
+    <string name="cancel" formatted="false">"Cancel"</string>
+    <string name="windows_setup" formatted="false">"Windows setup"</string>
+    <string name="hide_windows_setup" formatted="false">"Hide Windows setup"</string>
+    <string name="windows_setup_import" formatted="false">"Windows setup / import"</string>
+    <string name="hide_diagnostics" formatted="false">"Hide diagnostics"</string>
+    <string name="advanced_diagnostics" formatted="false">"Advanced / diagnostics"</string>
+    <string name="version_subtitle" formatted="false">"Android ARM64 / 0.4.0 beta"</string>
+    <string name="appearance_prefix" formatted="false">"Appearance: "</string>
+    <string name="start_windows" formatted="false">"Start Windows 98"</string>
+    <string name="intro" formatted="false">"Run Windows 98 SE apps on ARM64. Install with your own ISO and product key, or import a prepared drive."</string>
+    <string name="checking_runtime" formatted="false">"Checking native runtime."</string>
+    <string name="windows_se_setup" formatted="false">"Windows 98 SE setup"</string>
+    <string name="choose_iso" formatted="false">"1   Choose Windows 98 SE ISO"</string>
+    <string name="no_iso" formatted="false">"No ISO selected."</string>
+    <string name="iso_selected" formatted="false">"ISO selected."</string>
+    <string name="key_hint" formatted="false">"Windows product key"</string>
+    <string name="key_help" formatted="false">"25 characters"</string>
+    <string name="install_windows" formatted="false">"2   Install Windows 98"</string>
+    <string name="cancel_install" formatted="false">"Cancel installation"</string>
+    <string name="setup_help" formatted="false">"Use your own compatible Windows 98 SE ISO and genuine product key. The key is not saved by Neo98's Android UI."</string>
+    <string name="setup_unavailable" formatted="false">"Direct ISO setup is not available in this native build. An existing prepared Neo98 drive ZIP can still be imported below."</string>
+    <string name="setup_unavailable_short" formatted="false">"Direct ISO setup is not available in this native build. A prepared Neo98 drive ZIP can still be imported below."</string>
+    <string name="import_prepared" formatted="false">"Advanced: import prepared Neo98 ZIP"</string>
+    <string name="zip_help" formatted="false">"ZIP contents: a drive C tree prepared by Neo98, including its .neo98-index and WINDOWS directories. The previous drive is kept until import succeeds."</string>
+    <string name="games_apps" formatted="false">"Games &amp; applications"</string>
+    <string name="import_game" formatted="false">"Import game EXE / ZIP"</string>
+    <string name="select_exe" formatted="false">"Select guest EXE"</string>
+    <string name="select_profile" formatted="false">"Input profile: select an EXE"</string>
+    <string name="run_exe" formatted="false">"Run guest EXE"</string>
+    <string name="run_fullscreen" formatted="false">"Run guest EXE fullscreen"</string>
+    <string name="controls_help" formatted="false">"Experimental guest runtime. Rendering and input are limited to supported guest programs. Desktop: tap for LMB, touch with a second finger for RMB at the first contact, drag to move windows. Each game can use direct touch or its own overlay controls. Switch Touch: Scroll to scroll the page. No audio or full hardware emulation is promised."</string>
+    <string name="test_cpu" formatted="false">"Test x86 runtime"</string>
+    <string name="test_gpu" formatted="false">"Test Vulkan GPU"</string>
+    <string name="test_d3d6" formatted="false">"Test Direct3D 6 hardware"</string>
+    <string name="graphics_tests" formatted="false">"Graphics tests: DirectDraw / D3D / OpenGL"</string>
+    <string name="about" formatted="false">"Experimental runtime. Original Neo98 project: horvath456/neo98. Windows and games are not included. No root required."</string>
+    <string name="stop_guest" formatted="false">"Stop guest"</string>
+    <string name="stopping_guest" formatted="false">"Stopping guest."</string>
+    <string name="stop_failed" formatted="false">"Stop failed: "</string>
+    <string name="desktop_controls" formatted="false">"Controls: Desktop gestures"</string>
+    <string name="touch_mouse" formatted="false">"Touch: Mouse"</string>
+    <string name="touch_scroll" formatted="false">"Touch: Scroll"</string>
+    <string name="type_guest" formatted="false">"Type into guest"</string>
+    <string name="backspace" formatted="false">"Backspace"</string>
+    <string name="left_key" formatted="false">"Left"</string>
+    <string name="up_key" formatted="false">"Up"</string>
+    <string name="down_key" formatted="false">"Down"</string>
+    <string name="right_key" formatted="false">"Right"</string>
+    <string name="runtime_loaded" formatted="false">"ARM64 native runtime library loaded."</string>
+    <string name="runtime_unavailable" formatted="false">"Native runtime unavailable."</string>
+    <string name="wait_operation" formatted="false">"Wait for the current operation to finish."</string>
+    <string name="toolkit_verified" formatted="false">"Installer ready. Toolkit already verified."</string>
+    <string name="preparing_toolkit" formatted="false">"Preparing installer toolkit: "</string>
+    <string name="mib" formatted="false">" MiB"</string>
+    <string name="prepare_toolkit_error" formatted="false">"Cannot prepare installer toolkit"</string>
+    <string name="checking_qemu" formatted="false">"Checking installer dependencies and QEMU boot."</string>
+    <string name="installer_unavailable" formatted="false">"Installer unavailable: "</string>
+    <string name="input_profile_prefix" formatted="false">"Input profile: "</string>
+    <string name="controls_prefix" formatted="false">"Controls: "</string>
+    <string name="exe_found" formatted="false">" EXE files found"</string>
+    <string name="no_drive" formatted="false">"No prepared Windows drive installed"</string>
+    <string name="cpu_fex" formatted="false">"CPU: FEX (experimental)"</string>
+    <string name="cpu_unicorn" formatted="false">"CPU: Unicorn (compatibility)"</string>
+    <string name="unicorn_choice" formatted="false">"Unicorn (compatibility)"</string>
+    <string name="fex_choice" formatted="false">"FEX (experimental acceleration)"</string>
+    <string name="cpu_engine" formatted="false">"x86 CPU engine"</string>
+    <string name="cpu_selected" formatted="false">"CPU engine selected for the next guest."</string>
+    <string name="restart_neo98" formatted="false">"Restart Neo98"</string>
+    <string name="cpu_restart_help" formatted="false">"The CPU engine cannot be changed after a guest or diagnostic has started. Save the choice and close Neo98, then reopen it. Your Windows drive is kept."</string>
+    <string name="save_close" formatted="false">"Save and close"</string>
+    <string name="executing_cpu" formatted="false">"Executing x86 CPU diagnostic."</string>
+    <string name="cpu_returned" formatted="false">"x86 CPU diagnostic returned "</string>
+    <string name="cpu_failed" formatted="false">"CPU diagnostic failed: "</string>
+    <string name="testing_vulkan" formatted="false">"Testing actual Vulkan hardware drawing and pixel readback."</string>
+    <string name="vulkan_passed" formatted="false">"Vulkan hardware test passed."</string>
+    <string name="vulkan_failed" formatted="false">"Vulkan hardware test failed ("</string>
+    <string name="vulkan_unavailable" formatted="false">"Vulkan GPU diagnostic unavailable: "</string>
+    <string name="directdraw_memory" formatted="false">"DirectDraw (video memory)"</string>
+    <string name="gdi_test" formatted="false">"GDI acceleration (pattern ROP3)"</string>
+    <string name="game_controls_test" formatted="false">"Test game controls (WASD)"</string>
+    <string name="graphics_diagnostics" formatted="false">"Guest graphics diagnostics"</string>
+    <string name="diagnostic_outside" formatted="false">"Diagnostic path outside guest drive"</string>
+    <string name="diagnostic_folder" formatted="false">"Cannot create diagnostic folder"</string>
+    <string name="diagnostic_large" formatted="false">"Diagnostic too large"</string>
+    <string name="diagnostic_different" formatted="false">"Existing diagnostic has different contents"</string>
+    <string name="diagnostic_install" formatted="false">"Cannot safely install diagnostic"</string>
+    <string name="graphics_unavailable" formatted="false">"Graphics test unavailable: "</string>
+    <string name="canceling_install" formatted="false">"Canceling installation."</string>
+    <string name="enter_key" formatted="false">"Enter a 25-character Windows product key."</string>
+    <string name="copying_iso_private" formatted="false">"Copying ISO into private app storage."</string>
+    <string name="staging_failed" formatted="false">"Cannot create private installer staging"</string>
+    <string name="open_iso_failed" formatted="false">"Cannot open selected ISO"</string>
+    <string name="copying_iso" formatted="false">"Copying ISO: "</string>
+    <string name="installation_canceled" formatted="false">"Installation canceled"</string>
+    <string name="installer_returned" formatted="false">"Installer returned "</string>
+    <string name="installer_no_drive" formatted="false">"Installer finished without a prepared Neo98 drive"</string>
+    <string name="installer_no_exe" formatted="false">"Installer produced no guest EXE files"</string>
+    <string name="installer_no_registry" formatted="false">"Installer produced no registry journal"</string>
+    <string name="installer_cleanup" formatted="false">"Installer cleanup: "</string>
+    <string name="setup_completed" formatted="false">"Windows setup completed. "</string>
+    <string name="guest_exe_available" formatted="false">" guest EXE files available."</string>
+    <string name="installation_canceled_dot" formatted="false">"Installation canceled."</string>
+    <string name="installation_failed" formatted="false">"Installation failed."</string>
+    <string name="retained" formatted="false">" Existing drive retained."</string>
+    <string name="importing_game" formatted="false">"Importing game files into C:/GAMES."</string>
+    <string name="open_document_failed" formatted="false">"Cannot open selected document"</string>
+    <string name="importing" formatted="false">"Importing: "</string>
+    <string name="imported_game" formatted="false">"Imported game into C:/GAMES/"</string>
+    <string name="exe_select_run" formatted="false">" EXE files. Select and run its executable."</string>
+    <string name="game_import_failed" formatted="false">"Game import failed: "</string>
+    <string name="iso_document_selected" formatted="false">"ISO document selected"</string>
+    <string name="importing_zip" formatted="false">"Importing ZIP."</string>
+    <string name="entries" formatted="false">" entries, "</string>
+    <string name="missing_index" formatted="false">"ZIP lacks the prepared Neo98 .neo98-index sidecar"</string>
+    <string name="no_guest_exe" formatted="false">"No guest EXE files found"</string>
+    <string name="cleanup" formatted="false">"Cleanup: "</string>
+    <string name="imported" formatted="false">"Imported "</string>
+    <string name="exe_files" formatted="false">" EXE files."</string>
+    <string name="import_failed" formatted="false">"Import failed. Previous drive retained."</string>
+    <string name="search_exe" formatted="false">"Search filename or path"</string>
+    <string name="guest_executable" formatted="false">"Guest executable (drive C:)"</string>
+    <string name="keyboard_unavailable" formatted="false">"Guest keyboard unavailable: "</string>
+    <string name="input_profile" formatted="false">"Input profile"</string>
+    <string name="hide" formatted="false">"Hide"</string>
+    <string name="menu" formatted="false">"Menu"</string>
+    <string name="running_c" formatted="false">"Running C:\\"</string>
+    <string name="exe_unavailable" formatted="false">"Selected EXE is unavailable"</string>
+    <string name="output_folder" formatted="false">"Cannot create output folder"</string>
+    <string name="stale_frame" formatted="false">"Cannot remove stale frame"</string>
+    <string name="native_returned" formatted="false">"Native run returned "</string>
+    <string name="no_frame" formatted="false">"\nNo guest framebuffer was produced."</string>
+    <string name="native_failed" formatted="false">"Native run failed: "</string>
+    <string name="language_title" formatted="false">"Language"</string>
+    <string name="language_prefix" formatted="false">"Language: "</string>
+    <string name="language_system" formatted="false">"System default"</string>
+    <string name="language_english" formatted="false">"English"</string>
+    <string name="language_russian" formatted="false">"Русский"</string>
+    <string name="change_language" formatted="false">"Change language?"</string>
+    <string name="change_language_confirm" formatted="false">"Change language"</string>
+    <string name="profile_desktop" formatted="false">"Desktop gestures"</string>
+    <string name="profile_direct" formatted="false">"Direct touch"</string>
+    <string name="profile_wasd" formatted="false">"Game controls (WASD)"</string>
+    <string name="profile_arrows" formatted="false">"Game controls (arrows)"</string>
+    <string name="mouse_lmb" formatted="false">"LMB"</string>
+    <string name="mouse_rmb" formatted="false">"RMB"</string>
+    <string name="key_space" formatted="false">"Space"</string>
+    <string name="native_ready" formatted="false">"Installer ready: Python, FAT tools, OCR and real QEMU BIOS boot verified"</string>
+    <string name="native_verify" formatted="false">"Verifying standalone Python, FAT, OCR and QEMU BIOS"</string>
+    <string name="native_start_setup" formatted="false">"Starting genuine Windows 98 SE Setup from user ISO"</string>
+    <string name="native_setup_done" formatted="false">"Windows Setup completed; Drive C validated"</string>
+    <string name="native_setup_cancelled" formatted="false">"Setup cancelled"</string>
+    <string name="native_setup_timeout" formatted="false">"Installer process timed out"</string>
+    <string name="native_preflight_failed" formatted="false">"Installer preflight failed, code "</string>
+    <string name="native_installer_error" formatted="false">"Installer failure: "</string>
+    <string name="native_config_failed" formatted="false">"Installer configuration failed: "</string>
+    <string name="native_load_runtime" formatted="false">"Loading Windows runtime data; CPU: "</string>
+    <string name="native_guest_started" formatted="false">"Guest started; CPU: "</string>
+    <string name="native_guest_stopped" formatted="false">"Guest stopped by host"</string>
+    <string name="native_guest_exited" formatted="false">"Guest exited with code "</string>
+    <string name="native_guest_failed" formatted="false">"Guest failed: "</string>
+    <string name="native_guest_startup_failed" formatted="false">"Guest startup failed: "</string>
+    <string name="native_guest_input_wait" formatted="false">"Guest reached input wait; frame.png captured"</string>
+    <string name="native_guest_limit" formatted="false">"Guest reached 30-second observation limit; frame.png captured"</string>
+    <string name="native_setup_iso" formatted="false">"setup: checking the ISO"</string>
+    <string name="native_setup_disk" formatted="false">"setup: preparing the installation disk"</string>
+    <string name="native_setup_start" formatted="false">"setup: starting headless Windows 98 installation"</string>
+    <string name="native_dos" formatted="false">"setup: DOS started"</string>
+    <string name="native_cd" formatted="false">"setup: installation CD found"</string>
+    <string name="native_bootable" formatted="false">"setup: C: made bootable"</string>
+    <string name="native_setup_started" formatted="false">"setup: Windows Setup started"</string>
+    <string name="native_first_desktop" formatted="false">"setup: Windows reached the first desktop"</string>
+    <string name="native_reboot" formatted="false">"setup: guest reboot; restarting QEMU"</string>
+    <string name="native_copy_setup" formatted="false">"setup: copying the installation into "</string>
+    <string name="native_registry" formatted="false">"setup: importing the registry and generating assets"</string>
+    <string name="native_checksum" formatted="false">"setup: recording checksums"</string>
+    <string name="native_setup_error" formatted="false">"setup: ERROR: "</string>
+    <string name="native_setup_cancel" formatted="false">"setup: cancelled"</string>
+    <string name="native_windows_ready" formatted="false">"Windows 98 ready: drive C: is "</string>
+    <string name="native_setup_tools" formatted="false">"installer: FAT tools and OCR model verified"</string>
+    <string name="native_setup_bios" formatted="false">"installer: real QEMU TCG BIOS boot and framebuffer capture passed"</string>
+    <string name="native_renderer" formatted="false">"; renderer: "</string>
+</resources>

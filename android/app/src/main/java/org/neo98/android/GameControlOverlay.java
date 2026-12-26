@@ -39,12 +39,12 @@ final class GameControlOverlay extends FrameLayout {
 
         LinearLayout right=column();
         LinearLayout actions=row(Gravity.CENTER);
-        actions.addView(pad("Space",32,false),box(67,50));
+        actions.addView(pad(context.getString(R.string.key_space),32,false),box(67,50));
         actions.addView(pad("E",69,false),box(55,50));
         right.addView(actions);
         LinearLayout mouse=row(Gravity.CENTER);
-        mouse.addView(pad("LMB",1,true),box(67,50));
-        mouse.addView(pad("RMB",2,true),box(67,50));
+        mouse.addView(pad(context.getString(R.string.mouse_lmb),1,true),box(67,50));
+        mouse.addView(pad(context.getString(R.string.mouse_rmb),2,true),box(67,50));
         right.addView(mouse);
         attach(right,Gravity.BOTTOM|Gravity.RIGHT,0,0,10,14);
 

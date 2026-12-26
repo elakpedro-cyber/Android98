@@ -6,6 +6,7 @@ import android.content.res.Configuration;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.app.AppCompatDelegate;
 import androidx.appcompat.app.AlertDialog;
+import androidx.core.os.LocaleListCompat;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.color.MaterialColors;
@@ -41,7 +42,7 @@ public final class MainActivity extends AppCompatActivity {
             if(!installing) return;
             if(backendInstalling) {
                 try {
-                    String state=IsoImport.redact(NativeBridge.nativeInstallStatus());
+                    String state=localizedStatus(IsoImport.redact(NativeBridge.nativeInstallStatus()));
                     if(!state.isEmpty() && !cancelRequested.get()) detail.setText(state);
                 } catch(Throwable ignored) {}
             }
@@ -61,7 +62,7 @@ public final class MainActivity extends AppCompatActivity {
     private boolean fexAvailable,cpuFex;
     private EditText guestText;
     private LinearLayout controls, homeUi, homeContent, setupSection, gameSection, diagnosticsSection;
-    private Button setupToggle, diagnosticsToggle, appearanceButton;
+    private Button setupToggle, diagnosticsToggle, appearanceButton, languageButton;
     private int appearanceMode=AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM;
     private boolean initialNight, pendingThemeUpdate;
     private boolean setupExpanded=true, diagnosticsExpanded=false, driveReadyBefore=false;
@@ -84,7 +85,7 @@ public final class MainActivity extends AppCompatActivity {
         @Override public void run() {
             if (!running) return;
             showFrameIfNew();
-            try { String state=NativeBridge.nativeStatus(); if (state!=null && !state.isEmpty() && stopButton.isEnabled()) if(!state.contentEquals(detail.getText())) detail.setText(state); } catch(Throwable ignored) {}
+            try { String state=localizedStatus(NativeBridge.nativeStatus()); if (state!=null && !state.isEmpty() && stopButton.isEnabled()) if(!state.contentEquals(detail.getText())) detail.setText(state); } catch(Throwable ignored) {}
             frameHandler.postDelayed(this,33);
         }
     };
@@ -154,16 +155,88 @@ public final class MainActivity extends AppCompatActivity {
         field.addView(edit,new LinearLayout.LayoutParams(-1,-2));
         return field;
     }
+    private String profileLabel(InputProfile profile){
+        switch(profile){
+            case DESKTOP: return getString(R.string.profile_desktop);
+            case DIRECT: return getString(R.string.profile_direct);
+            case WASD: return getString(R.string.profile_wasd);
+            case ARROWS: return getString(R.string.profile_arrows);
+            default: throw new AssertionError(profile);
+        }
+    }
+    private String languageLabel(){
+        LocaleListCompat list=AppCompatDelegate.getApplicationLocales();
+        if(list.isEmpty())return getString(R.string.language_system);
+        return "ru".equals(list.get(0).getLanguage())?getString(R.string.language_russian):getString(R.string.language_english);
+    }
+    private void chooseLanguage(){
+        if(busy)return;
+        final String[] choices={getString(R.string.language_system),getString(R.string.language_english),getString(R.string.language_russian)};
+        final String[] tags={"","en","ru"};
+        LocaleListCompat list=AppCompatDelegate.getApplicationLocales();
+        int checked=list.isEmpty()?0:"ru".equals(list.get(0).getLanguage())?2:1;
+        new MaterialAlertDialogBuilder(this).setTitle(R.string.language_title)
+            .setSingleChoiceItems(choices,checked,(dialog,i)->{
+                dialog.dismiss();
+                if(i==checked)return;
+                Runnable change=()->AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(tags[i]));
+                if(productKey!=null && productKey.length()>0){
+                    new MaterialAlertDialogBuilder(this).setTitle(R.string.change_language)
+                        .setMessage(R.string.unsaved_key)
+                        .setPositiveButton(R.string.change_language_confirm,(d,w)->change.run())
+                        .setNegativeButton(R.string.cancel,null).show();
+                } else change.run();
+            }).setNegativeButton(R.string.cancel,null).show();
+    }
+    // Localize known native status messages, preserving technical details and error codes.
+    private String localizedStatus(String text){
+        if(text==null||text.isEmpty()||!"ru".equals(getResources().getConfiguration().getLocales().get(0).getLanguage()))return text;
+        if(text.startsWith("Installer ready: Python, FAT tools, OCR and real QEMU BIOS boot verified"))return getString(R.string.native_ready)+text.substring(72).replace("; renderer: ",getString(R.string.native_renderer));
+        if(text.startsWith("Verifying standalone Python, FAT, OCR and QEMU BIOS"))return getString(R.string.native_verify)+text.substring(51).replace("; renderer: ",getString(R.string.native_renderer));
+        if(text.startsWith("Starting genuine Windows 98 SE Setup from user ISO"))return getString(R.string.native_start_setup)+text.substring(50).replace("; renderer: ",getString(R.string.native_renderer));
+        if(text.startsWith("Windows Setup completed; Drive C validated"))return getString(R.string.native_setup_done)+text.substring(42).replace("; renderer: ",getString(R.string.native_renderer));
+        if(text.startsWith("Setup cancelled"))return getString(R.string.native_setup_cancelled)+text.substring(15).replace("; renderer: ",getString(R.string.native_renderer));
+        if(text.startsWith("Installer process timed out"))return getString(R.string.native_setup_timeout)+text.substring(27).replace("; renderer: ",getString(R.string.native_renderer));
+        if(text.startsWith("Installer preflight failed, code "))return getString(R.string.native_preflight_failed)+text.substring(33).replace("; renderer: ",getString(R.string.native_renderer));
+        if(text.startsWith("Installer failure: "))return getString(R.string.native_installer_error)+text.substring(19).replace("; renderer: ",getString(R.string.native_renderer));
+        if(text.startsWith("Installer configuration failed: "))return getString(R.string.native_config_failed)+text.substring(32).replace("; renderer: ",getString(R.string.native_renderer));
+        if(text.startsWith("Loading Windows runtime data; CPU: "))return getString(R.string.native_load_runtime)+text.substring(35).replace("; renderer: ",getString(R.string.native_renderer));
+        if(text.startsWith("Guest started; CPU: "))return getString(R.string.native_guest_started)+text.substring(20).replace("; renderer: ",getString(R.string.native_renderer));
+        if(text.startsWith("Guest stopped by host"))return getString(R.string.native_guest_stopped)+text.substring(21).replace("; renderer: ",getString(R.string.native_renderer));
+        if(text.startsWith("Guest exited with code "))return getString(R.string.native_guest_exited)+text.substring(23).replace("; renderer: ",getString(R.string.native_renderer));
+        if(text.startsWith("Guest failed: "))return getString(R.string.native_guest_failed)+text.substring(14).replace("; renderer: ",getString(R.string.native_renderer));
+        if(text.startsWith("Guest startup failed: "))return getString(R.string.native_guest_startup_failed)+text.substring(22).replace("; renderer: ",getString(R.string.native_renderer));
+        if(text.startsWith("Guest reached input wait; frame.png captured"))return getString(R.string.native_guest_input_wait)+text.substring(44).replace("; renderer: ",getString(R.string.native_renderer));
+        if(text.startsWith("Guest reached 30-second observation limit; frame.png captured"))return getString(R.string.native_guest_limit)+text.substring(61).replace("; renderer: ",getString(R.string.native_renderer));
+        if(text.startsWith("setup: checking the ISO"))return getString(R.string.native_setup_iso)+text.substring(23).replace("; renderer: ",getString(R.string.native_renderer));
+        if(text.startsWith("setup: preparing the installation disk"))return getString(R.string.native_setup_disk)+text.substring(38).replace("; renderer: ",getString(R.string.native_renderer));
+        if(text.startsWith("setup: starting headless Windows 98 installation"))return getString(R.string.native_setup_start)+text.substring(48).replace("; renderer: ",getString(R.string.native_renderer));
+        if(text.startsWith("setup: DOS started"))return getString(R.string.native_dos)+text.substring(18).replace("; renderer: ",getString(R.string.native_renderer));
+        if(text.startsWith("setup: installation CD found"))return getString(R.string.native_cd)+text.substring(28).replace("; renderer: ",getString(R.string.native_renderer));
+        if(text.startsWith("setup: C: made bootable"))return getString(R.string.native_bootable)+text.substring(23).replace("; renderer: ",getString(R.string.native_renderer));
+        if(text.startsWith("setup: Windows Setup started"))return getString(R.string.native_setup_started)+text.substring(28).replace("; renderer: ",getString(R.string.native_renderer));
+        if(text.startsWith("setup: Windows reached the first desktop"))return getString(R.string.native_first_desktop)+text.substring(40).replace("; renderer: ",getString(R.string.native_renderer));
+        if(text.startsWith("setup: guest reboot; restarting QEMU"))return getString(R.string.native_reboot)+text.substring(36).replace("; renderer: ",getString(R.string.native_renderer));
+        if(text.startsWith("setup: copying the installation into "))return getString(R.string.native_copy_setup)+text.substring(37).replace("; renderer: ",getString(R.string.native_renderer));
+        if(text.startsWith("setup: importing the registry and generating assets"))return getString(R.string.native_registry)+text.substring(51).replace("; renderer: ",getString(R.string.native_renderer));
+        if(text.startsWith("setup: recording checksums"))return getString(R.string.native_checksum)+text.substring(26).replace("; renderer: ",getString(R.string.native_renderer));
+        if(text.startsWith("setup: ERROR: "))return getString(R.string.native_setup_error)+text.substring(14).replace("; renderer: ",getString(R.string.native_renderer));
+        if(text.startsWith("setup: cancelled"))return getString(R.string.native_setup_cancel)+text.substring(16).replace("; renderer: ",getString(R.string.native_renderer));
+        if(text.startsWith("Windows 98 ready: drive C: is "))return getString(R.string.native_windows_ready)+text.substring(30).replace("; renderer: ",getString(R.string.native_renderer));
+        if(text.startsWith("installer: FAT tools and OCR model verified"))return getString(R.string.native_setup_tools)+text.substring(43).replace("; renderer: ",getString(R.string.native_renderer));
+        if(text.startsWith("installer: real QEMU TCG BIOS boot and framebuffer capture passed"))return getString(R.string.native_setup_bios)+text.substring(65).replace("; renderer: ",getString(R.string.native_renderer));
+        return text;
+    }
     private String appearanceLabel(){
-        return appearanceMode==AppCompatDelegate.MODE_NIGHT_YES?"Dark":
-            appearanceMode==AppCompatDelegate.MODE_NIGHT_NO?"Light":"System";
+        return appearanceMode==AppCompatDelegate.MODE_NIGHT_YES?getString(R.string.theme_dark):
+            appearanceMode==AppCompatDelegate.MODE_NIGHT_NO?getString(R.string.theme_light):getString(R.string.theme_system);
     }
     private void chooseAppearance(){
         if(busy)return;
-        final String[] choices={"System default","Light","Dark"};
+        final String[] choices={getString(R.string.system_default),getString(R.string.theme_light),getString(R.string.theme_dark)};
         final int[] modes={AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM,AppCompatDelegate.MODE_NIGHT_NO,AppCompatDelegate.MODE_NIGHT_YES};
         int checked=appearanceMode==modes[1]?1:appearanceMode==modes[2]?2:0;
-        new MaterialAlertDialogBuilder(this).setTitle("Appearance")
+        new MaterialAlertDialogBuilder(this).setTitle(getString(R.string.appearance))
             .setSingleChoiceItems(choices,checked,(dialog,i)->{
                 dialog.dismiss();
                 if(appearanceMode==modes[i])return;
@@ -173,11 +246,11 @@ public final class MainActivity extends AppCompatActivity {
                     recreate();
                 };
                 if(productKey!=null && productKey.length()>0){
-                    new MaterialAlertDialogBuilder(this).setTitle("Change appearance?")
-                        .setMessage("The unsaved product key will be cleared. Your installed Windows drive will not change.")
-                        .setPositiveButton("Change theme",(d,w)->change.run()).setNegativeButton("Cancel",null).show();
+                    new MaterialAlertDialogBuilder(this).setTitle(getString(R.string.change_appearance))
+                        .setMessage(getString(R.string.unsaved_key))
+                        .setPositiveButton(getString(R.string.change_theme),(d,w)->change.run()).setNegativeButton(getString(R.string.cancel),null).show();
                 } else change.run();
-            }).setNegativeButton("Cancel",null).show();
+            }).setNegativeButton(getString(R.string.cancel),null).show();
     }
     private void applySystemBarAppearance(){
         boolean light=!isNight();
@@ -197,13 +270,13 @@ public final class MainActivity extends AppCompatActivity {
         if(ready!=driveReadyBefore) { setupExpanded=!ready; driveReadyBefore=ready; }
         if(!ready || installing)setupExpanded=true;
         sectionVisible(setupSection,setupExpanded);
-        setupToggle.setText(!ready?"Windows setup":setupExpanded?"Hide Windows setup":"Windows setup / import");
+        setupToggle.setText(!ready?getString(R.string.windows_setup):setupExpanded?getString(R.string.hide_windows_setup):getString(R.string.windows_setup_import));
         setupToggle.setVisibility(ready?View.VISIBLE:View.GONE);
         setupToggle.setEnabled(ready&&!busy);
         sectionVisible(gameSection,ready);
         desktopButton.setVisibility(ready?View.VISIBLE:View.GONE);
         sectionVisible(diagnosticsSection,diagnosticsExpanded);
-        diagnosticsToggle.setText(diagnosticsExpanded?"Hide diagnostics":"Advanced / diagnostics");
+        diagnosticsToggle.setText(diagnosticsExpanded?getString(R.string.hide_diagnostics):getString(R.string.advanced_diagnostics));
     }
     @Override public void onCreate(Bundle state) {
         appearanceMode=getPreferences(MODE_PRIVATE).getInt("appearance_mode",AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM);
@@ -238,36 +311,38 @@ public final class MainActivity extends AppCompatActivity {
         });
         MaterialToolbar toolbar=new MaterialToolbar(this);
         toolbar.setTitle("Neo98");
-        toolbar.setSubtitle("Android ARM64 / 0.3.9 beta");
+        toolbar.setSubtitle(getString(R.string.version_subtitle));
         toolbar.setTitleTextColor(onSurface()); toolbar.setSubtitleTextColor(muted());
         toolbar.setBackgroundColor(surface());
         root.addView(toolbar,0,new LinearLayout.LayoutParams(-1,dp(64)));
-        appearanceButton=button("Appearance: "+appearanceLabel(),v->chooseAppearance());
+        appearanceButton=button(getString(R.string.appearance_prefix)+appearanceLabel(),v->chooseAppearance());
         ui.addView(appearanceButton);
+        languageButton=button(getString(R.string.language_prefix)+languageLabel(),v->chooseLanguage());
+        ui.addView(languageButton);
         ui.setFocusableInTouchMode(true); ui.requestFocus();
         applySystemBarAppearance();
         LinearLayout runtime=section(ui);
         heading(runtime,"Windows 98");
-        desktopButton=button("Start Windows 98",v->launchDesktop());
+        desktopButton=button(getString(R.string.start_windows),v->launchDesktop());
         desktopButton.setTextSize(16); primary(desktopButton);
         runtime.addView(desktopButton,new LinearLayout.LayoutParams(-1,dp(60)));
         cpuButton=button(cpuLabel(),v->chooseCpu());
         cpuButton.setVisibility(fexAvailable?View.VISIBLE:View.GONE);
         runtime.addView(cpuButton);
 
-        TextView intro = label("Run Windows 98 SE apps on ARM64. Install with your own ISO and product key, or import a prepared drive.", 15);
+        TextView intro = label(getString(R.string.intro), 15);
         intro.setPadding(0,dp(12),0,dp(16)); runtime.addView(intro);
-        status = label("Checking native runtime…",14); runtime.addView(status);
+        status = label(getString(R.string.checking_runtime),14); runtime.addView(status);
         detail = label("",13); detail.setTextIsSelectable(true); detail.setPadding(0,dp(8),0,dp(14)); runtime.addView(detail);
-        setupToggle=button("Windows setup / import",v->{setupExpanded=!setupExpanded;updateSections();});
+        setupToggle=button(getString(R.string.windows_setup_import),v->{setupExpanded=!setupExpanded;updateSections();});
         ui.addView(setupToggle);
         setupSection=section(ui);
-        TextView installTitle=label("Windows 98 SE setup",19);
+        TextView installTitle=label(getString(R.string.windows_se_setup),19);
         installTitle.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
         installTitle.setPadding(0,dp(12),0,dp(6));
         setupSection.addView(installTitle);
-        isoButton=button("1   Choose Windows 98 SE ISO",v->pickIso()); setupSection.addView(isoButton);
-        isoLabel=label(selectedIso==null?"No ISO selected.":"ISO selected.",13); setupSection.addView(isoLabel);
+        isoButton=button(getString(R.string.choose_iso),v->pickIso()); setupSection.addView(isoButton);
+        isoLabel=label(selectedIso==null?getString(R.string.no_iso):getString(R.string.iso_selected),13); setupSection.addView(isoLabel);
         productKey=new TextInputEditText(this);
         productKey.setSingleLine(true);
         productKey.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
@@ -275,41 +350,41 @@ public final class MainActivity extends AppCompatActivity {
         productKey.setSaveEnabled(false);
         productKey.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         productKey.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(40)});
-        TextInputLayout keyField=field("Windows product key",productKey);
-        keyField.setHelperText("25 characters");
+        TextInputLayout keyField=field(getString(R.string.key_hint),productKey);
+        keyField.setHelperText(getString(R.string.key_help));
         setupSection.addView(keyField);
-        installButton=button("2   Install Windows 98",v->startInstall()); primary(installButton); setupSection.addView(installButton);
-        cancelInstallButton=button("Cancel installation",v->cancelInstall()); setupSection.addView(cancelInstallButton);
+        installButton=button(getString(R.string.install_windows),v->startInstall()); primary(installButton); setupSection.addView(installButton);
+        cancelInstallButton=button(getString(R.string.cancel_install),v->cancelInstall()); setupSection.addView(cancelInstallButton);
         installProgress=new LinearProgressIndicator(this); installProgress.setIndeterminate(true); setupSection.addView(installProgress);
         setupHelp=label(NativeBridge.installerAvailable() ?
-            "Use your own compatible Windows 98 SE ISO and genuine product key. The key is not saved by Neo98's Android UI." :
-            "Direct ISO setup is not available in this native build. An existing prepared Neo98 drive ZIP can still be imported below.",13);
+            getString(R.string.setup_help) :
+            getString(R.string.setup_unavailable),13);
         setupHelp.setPadding(0,dp(6),0,dp(12)); setupSection.addView(setupHelp);
-        importButton = button("Advanced: import prepared Neo98 ZIP", v -> pickZip()); setupSection.addView(importButton);
-        TextView help = label("ZIP contents: a drive C tree prepared by Neo98, including its .neo98-index and WINDOWS directories. The previous drive is kept until import succeeds.",13);
+        importButton = button(getString(R.string.import_prepared), v -> pickZip()); setupSection.addView(importButton);
+        TextView help = label(getString(R.string.zip_help),13);
         help.setPadding(0,dp(6),0,dp(14)); setupSection.addView(help);
         gameSection=section(ui);
-        heading(gameSection,"Games & applications");
-        gameImportButton=button("Import game EXE / ZIP",v->pickGame());
+        heading(gameSection,getString(R.string.games_apps));
+        gameImportButton=button(getString(R.string.import_game),v->pickGame());
         gameSection.addView(gameImportButton);
-        chooseButton = button("Select guest EXE",v -> chooseExecutable()); gameSection.addView(chooseButton);
+        chooseButton = button(getString(R.string.select_exe),v -> chooseExecutable()); gameSection.addView(chooseButton);
         selection = label("",14); selection.setPadding(0,dp(6),0,dp(12)); gameSection.addView(selection);
-        profileButton=button("Input profile: select an EXE",v->chooseInputProfile(false));
+        profileButton=button(getString(R.string.select_profile),v->chooseInputProfile(false));
         gameSection.addView(profileButton);
-        launchButton = button("Run guest EXE",v -> launch()); primary(launchButton); gameSection.addView(launchButton);
-        fullscreenLaunchButton=button("Run guest EXE fullscreen",v->launchExecutable(selected,true));
+        launchButton = button(getString(R.string.run_exe),v -> launch()); primary(launchButton); gameSection.addView(launchButton);
+        fullscreenLaunchButton=button(getString(R.string.run_fullscreen),v->launchExecutable(selected,true));
         gameSection.addView(fullscreenLaunchButton);
-        TextView hint = label("Experimental guest runtime. Rendering and input are limited to supported guest programs. Desktop: tap for LMB, touch with a second finger for RMB at the first contact, drag to move windows. Each game can use direct touch or its own overlay controls. Switch Touch: Scroll to scroll the page. No audio or full hardware emulation is promised.",13);
+        TextView hint = label(getString(R.string.controls_help),13);
         hint.setPadding(0,dp(6),0,dp(14)); gameSection.addView(hint);
-        diagnosticsToggle=button("Advanced / diagnostics",v->{diagnosticsExpanded=!diagnosticsExpanded;updateSections();});
+        diagnosticsToggle=button(getString(R.string.advanced_diagnostics),v->{diagnosticsExpanded=!diagnosticsExpanded;updateSections();});
         ui.addView(diagnosticsToggle);
         diagnosticsSection=section(ui);
-        smokeButton=button("Test x86 runtime",v->cpuSmoke()); diagnosticsSection.addView(smokeButton);
-        gpuSmokeButton=button("Test Vulkan GPU",v->gpuSmoke()); diagnosticsSection.addView(gpuSmokeButton);
-        d3dProbeButton=button("Test Direct3D 6 hardware",v->runDirect3DTest()); diagnosticsSection.addView(d3dProbeButton);
-        graphicsProbeButton=button("Graphics tests: DirectDraw / D3D / OpenGL",v->chooseGraphicsProbe());
+        smokeButton=button(getString(R.string.test_cpu),v->cpuSmoke()); diagnosticsSection.addView(smokeButton);
+        gpuSmokeButton=button(getString(R.string.test_gpu),v->gpuSmoke()); diagnosticsSection.addView(gpuSmokeButton);
+        d3dProbeButton=button(getString(R.string.test_d3d6),v->runDirect3DTest()); diagnosticsSection.addView(d3dProbeButton);
+        graphicsProbeButton=button(getString(R.string.graphics_tests),v->chooseGraphicsProbe());
         diagnosticsSection.addView(graphicsProbeButton);
-        TextView about=label("Experimental runtime. Original Neo98 project: horvath456/neo98. Windows and games are not included. No root required.",12);
+        TextView about=label(getString(R.string.about),12);
         about.setPadding(0,dp(6),0,dp(8)); diagnosticsSection.addView(about);
         preview = new ImageView(this); preview.setAdjustViewBounds(true); preview.setScaleType(ImageView.ScaleType.FIT_CENTER);
         preview.setBackgroundColor(0xff141414); preview.setVisibility(View.GONE);
@@ -319,25 +394,25 @@ public final class MainActivity extends AppCompatActivity {
         controls=new LinearLayout(this); controls.setOrientation(LinearLayout.VERTICAL); controls.setVisibility(View.GONE);
         root.addView(controls,new LinearLayout.LayoutParams(-1,-2)); controls.setBackgroundColor(role(com.google.android.material.R.attr.colorSurfaceContainer)); controls.setPadding(dp(8),0,dp(8),dp(4));
         LinearLayout row=new LinearLayout(this);
-        stopButton=button("Stop guest",v->{
-            try { NativeBridge.nativeStop(); detail.setText("Stopping guest…"); }
-            catch (Throwable e) { detail.setText("Stop failed: "+e); }
+        stopButton=button(getString(R.string.stop_guest),v->{
+            try { NativeBridge.nativeStop(); detail.setText(getString(R.string.stopping_guest)); }
+            catch (Throwable e) { detail.setText(getString(R.string.stop_failed)+e); }
         });
-        mouseButton=button("Controls: Desktop gestures",v->chooseInputProfile(true));
-        touchModeButton=button("Touch: Mouse",v->{
+        mouseButton=button(getString(R.string.desktop_controls),v->chooseInputProfile(true));
+        touchModeButton=button(getString(R.string.touch_mouse),v->{
             scrollMode=!scrollMode;
             releaseInputs();
             preview.getParent().requestDisallowInterceptTouchEvent(false);
-            touchModeButton.setText(scrollMode?"Touch: Scroll":"Touch: Mouse");
+            touchModeButton.setText(scrollMode?getString(R.string.touch_scroll):getString(R.string.touch_mouse));
         });
         row.addView(stopButton,new LinearLayout.LayoutParams(0,-2,1));
         row.addView(mouseButton,new LinearLayout.LayoutParams(0,-2,1));
         row.addView(touchModeButton,new LinearLayout.LayoutParams(0,-2,1));
         controls.addView(row);
         guestText=new TextInputEditText(this);
-        guestText.setSingleLine(true); guestText.setHint("Type into guest");
+        guestText.setSingleLine(true); guestText.setHint(getString(R.string.type_guest));
         guestText.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        controls.addView(field("Type into guest",guestText));
+        controls.addView(field(getString(R.string.type_guest),guestText));
         guestText.addTextChangedListener(new android.text.TextWatcher() {
             public void beforeTextChanged(CharSequence s,int start,int count,int after) {}
             public void onTextChanged(CharSequence s,int start,int before,int count) {}
@@ -353,9 +428,9 @@ public final class MainActivity extends AppCompatActivity {
             }
         });
         guestText.setOnEditorActionListener((v,action,event)->{sendKey(13,13);return true;});
-        addVirtualKeys(new String[]{"Esc","Tab","Enter","Backspace"},new int[]{27,9,13,8});
-        addVirtualKeys(new String[]{"Left","Up","Down","Right"},new int[]{37,38,40,39});
-        status.setText(NativeBridge.available() ? "ARM64 native runtime library loaded." : "Native runtime unavailable.");
+        addVirtualKeys(new String[]{"Esc","Tab","Enter",getString(R.string.backspace)},new int[]{27,9,13,8});
+        addVirtualKeys(new String[]{getString(R.string.left_key),getString(R.string.up_key),getString(R.string.down_key),getString(R.string.right_key)},new int[]{37,38,40,39});
+        status.setText(NativeBridge.available() ? getString(R.string.runtime_loaded) : getString(R.string.runtime_unavailable));
         detail.setText(NativeBridge.available() ? "" : NativeBridge.failure());
         restoreAndScan();
     }
@@ -384,7 +459,7 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     @Override public void onBackPressed() {
-        if(fullscreenDesktop && running) { toggleDesktopControls(); return; } if (busy) { Toast.makeText(this,"Wait for the current operation to finish.", Toast.LENGTH_SHORT).show(); return; }
+        if(fullscreenDesktop && running) { toggleDesktopControls(); return; } if (busy) { Toast.makeText(this,getString(R.string.wait_operation), Toast.LENGTH_SHORT).show(); return; }
         super.onBackPressed();
     }
 
@@ -402,7 +477,7 @@ public final class MainActivity extends AppCompatActivity {
         if(!NativeBridge.available()) return;
         // A theme-only Activity recreation shares the already validated native installer.
         if(NativeBridge.installerAvailable()){
-            runOnUiThread(()->detail.setText("Installer ready. Toolkit already verified."));
+            runOnUiThread(()->detail.setText(getString(R.string.toolkit_verified)));
             return;
         }
         File apk=new File(getApplicationInfo().sourceDir);
@@ -414,21 +489,21 @@ public final class MainActivity extends AppCompatActivity {
                 try { asset=getAssets().open("neo98-installer.zip"); }
                 catch(FileNotFoundException absent) { return; }
                 try(InputStream in=asset) {
-                    GuestImport.extractToolkit(in,stage,(count,bytes)->runOnUiThread(()->detail.setText("Preparing installer toolkit: "+bytes/(1024*1024)+" MiB")));
+                    GuestImport.extractToolkit(in,stage,(count,bytes)->runOnUiThread(()->detail.setText(getString(R.string.preparing_toolkit)+bytes/(1024*1024)+getString(R.string.mib))));
                 }
-                if(!stage.renameTo(toolkit)) throw new IOException("Cannot prepare installer toolkit");
+                if(!stage.renameTo(toolkit)) throw new IOException(getString(R.string.prepare_toolkit_error));
             }
-            runOnUiThread(()->detail.setText("Checking installer dependencies and QEMU boot…"));
+            runOnUiThread(()->detail.setText(getString(R.string.checking_qemu)));
             if(!NativeBridge.nativeConfigureInstaller(toolkit.getAbsolutePath(),getApplicationInfo().nativeLibraryDir)) {
-                String message=IsoImport.redact(NativeBridge.nativeInstallStatus());
+                String message=localizedStatus(IsoImport.redact(NativeBridge.nativeInstallStatus()));
                 if(!message.isEmpty()) runOnUiThread(()->detail.setText(message));
             } else {
-                runOnUiThread(()->detail.setText(IsoImport.redact(NativeBridge.nativeInstallStatus())));
+                runOnUiThread(()->detail.setText(localizedStatus(IsoImport.redact(NativeBridge.nativeInstallStatus()))));
                 File[] old=getFilesDir().listFiles((d,n)->n.startsWith("installer-toolkit-") && !n.equals(toolkit.getName()));
                 if(old!=null) for(File prior:old) try { GuestImport.deleteTree(prior); } catch(IOException ignored) {}
             }
         } catch(Throwable e) {
-            runOnUiThread(()->detail.setText("Installer unavailable: "+IsoImport.redact(e.toString())));
+            runOnUiThread(()->detail.setText(getString(R.string.installer_unavailable)+IsoImport.redact(e.toString())));
         } finally {
             try { if(stage.exists()) GuestImport.deleteTree(stage); } catch(IOException ignored) {}
         }
@@ -449,8 +524,8 @@ public final class MainActivity extends AppCompatActivity {
             runOnUiThread(() -> {
                 if (finalError != null) detail.setText(finalError);
                 setupHelp.setText(NativeBridge.installerAvailable() ?
-                    "Use your own compatible Windows 98 SE ISO and genuine product key. The key is not saved by Neo98's Android UI." :
-                    "Direct ISO setup is not available in this native build. A prepared Neo98 drive ZIP can still be imported below.");
+                    getString(R.string.setup_help) :
+                    getString(R.string.setup_unavailable_short));
                 busy=false; preflighting=false; refresh();
             });
         });
@@ -460,6 +535,7 @@ public final class MainActivity extends AppCompatActivity {
         updateScreenFlag();
         updateSections();
         appearanceButton.setEnabled(!busy);
+        languageButton.setEnabled(!busy);
         if(pendingThemeUpdate&&!busy){pendingThemeUpdate=false; frameHandler.post(this::recreate);}
         if(cpuButton!=null)cpuButton.setEnabled(!busy && fexAvailable);
         importButton.setEnabled(!busy); gameImportButton.setEnabled(!busy && desktopExecutable()!=null);
@@ -476,44 +552,44 @@ public final class MainActivity extends AppCompatActivity {
         desktopButton.setEnabled(!busy && NativeBridge.available() && desktopExecutable()!=null);
         boolean valid = selected != null && executables.contains(selected);
         profileButton.setEnabled(!busy && valid);
-        profileButton.setText(valid?"Input profile: "+profileFor(selected).label:"Input profile: select an EXE");
-        mouseButton.setText("Controls: "+runProfile.label);
+        profileButton.setText(valid?getString(R.string.input_profile_prefix)+profileLabel(profileFor(selected)):getString(R.string.select_profile));
+        mouseButton.setText(getString(R.string.controls_prefix)+profileLabel(runProfile));
         launchButton.setEnabled(!busy && valid && NativeBridge.available()); fullscreenLaunchButton.setEnabled(!busy && valid && NativeBridge.available());
         if (valid) selection.setText("C:\\" + selected.replace('/','\\'));
-        else selection.setText(GuestImport.isPreparedTree(drive) ? executables.size()+" EXE files found" : "No prepared Windows drive installed");
+        else selection.setText(GuestImport.isPreparedTree(drive) ? executables.size()+getString(R.string.exe_found) : getString(R.string.no_drive));
     }
 
-    private String cpuLabel(){return cpuFex?"CPU: FEX (experimental)":"CPU: Unicorn (compatibility)";}
+    private String cpuLabel(){return cpuFex?getString(R.string.cpu_fex):getString(R.string.cpu_unicorn);}
     private void chooseCpu(){
         if(busy||!fexAvailable)return;
-        final String[] choices={"Unicorn (compatibility)","FEX (experimental acceleration)"};
-        new MaterialAlertDialogBuilder(this).setTitle("x86 CPU engine")
+        final String[] choices={getString(R.string.unicorn_choice),getString(R.string.fex_choice)};
+        new MaterialAlertDialogBuilder(this).setTitle(getString(R.string.cpu_engine))
             .setSingleChoiceItems(choices,cpuFex?1:0,(dialog,i)->{
                 dialog.dismiss(); final boolean requested=i==1;
                 if(requested==cpuFex)return;
                 if(NativeBridge.nativeSelectCpu(requested)){
                     cpuFex=requested;
                     getPreferences(MODE_PRIVATE).edit().putBoolean("cpu_fex",cpuFex).apply();
-                    cpuButton.setText(cpuLabel()); detail.setText("CPU engine selected for the next guest.");
+                    cpuButton.setText(cpuLabel()); detail.setText(getString(R.string.cpu_selected));
                 } else {
-                    new MaterialAlertDialogBuilder(this).setTitle("Restart Neo98")
-                        .setMessage("The CPU engine cannot be changed after a guest or diagnostic has started. Save the choice and close Neo98, then reopen it. Your Windows drive is kept.")
-                        .setPositiveButton("Save and close",(d,w)->{
+                    new MaterialAlertDialogBuilder(this).setTitle(getString(R.string.restart_neo98))
+                        .setMessage(getString(R.string.cpu_restart_help))
+                        .setPositiveButton(getString(R.string.save_close),(d,w)->{
                             getPreferences(MODE_PRIVATE).edit().putBoolean("cpu_fex",requested).commit();
                             finishAndRemoveTask(); android.os.Process.killProcess(android.os.Process.myPid());
-                        }).setNegativeButton("Cancel",null).show();
+                        }).setNegativeButton(getString(R.string.cancel),null).show();
                 }
-            }).setNegativeButton("Cancel",null).show();
+            }).setNegativeButton(getString(R.string.cancel),null).show();
     }
     private void cpuSmoke() {
         if (busy || !NativeBridge.available()) return;
-        busy=true; refresh(); detail.setText("Executing x86 CPU diagnostic…");
+        busy=true; refresh(); detail.setText(getString(R.string.executing_cpu));
         worker.execute(()->{
             String result;
             try {
                 int code=NativeBridge.nativeCpuSmoke();
-                result="x86 CPU diagnostic returned "+code+".\n"+NativeBridge.nativeStatus();
-            } catch(Throwable e) { result="CPU diagnostic failed: "+e; }
+                result=getString(R.string.cpu_returned)+code+".\n"+localizedStatus(NativeBridge.nativeStatus());
+            } catch(Throwable e) { result=getString(R.string.cpu_failed)+e; }
             final String message=result;
             runOnUiThread(()->{ detail.setText(message); busy=false; refresh(); });
         });
@@ -521,13 +597,13 @@ public final class MainActivity extends AppCompatActivity {
 
     private void gpuSmoke() {
         if(busy || !NativeBridge.available()) return;
-        busy=true; refresh(); detail.setText("Testing actual Vulkan hardware drawing and pixel readback.");
+        busy=true; refresh(); detail.setText(getString(R.string.testing_vulkan));
         worker.execute(()->{
             String result;
             try {
                 int code=NativeBridge.nativeGpuSmoke();
-                result=(code==0?"Vulkan hardware test passed.":"Vulkan hardware test failed ("+code+").")+"\n"+NativeBridge.nativeStatus();
-            } catch(Throwable e) { result="Vulkan GPU diagnostic unavailable: "+e; }
+                result=(code==0?getString(R.string.vulkan_passed):getString(R.string.vulkan_failed)+code+").")+"\n"+localizedStatus(NativeBridge.nativeStatus());
+            } catch(Throwable e) { result=getString(R.string.vulkan_unavailable)+e; }
             final String message=result;
             runOnUiThread(()->{detail.setText(message);busy=false;refresh();});
         });
@@ -535,11 +611,11 @@ public final class MainActivity extends AppCompatActivity {
 
     private void chooseGraphicsProbe() {
         if(busy || desktopExecutable()==null) return;
-        final String[] labels={"DirectDraw (video memory)","Direct3D 5 HAL","Direct3D 6 HAL","Direct3D 7 HAL (DX7+)","Direct3D 8 HAL (DX8+)","Direct3D 9 HAL (DX9+)","OpenGL 1.1 ICD","GDI acceleration (pattern ROP3)","Test game controls (WASD)"};
+        final String[] labels={getString(R.string.directdraw_memory),"Direct3D 5 HAL","Direct3D 6 HAL","Direct3D 7 HAL (DX7+)","Direct3D 8 HAL (DX8+)","Direct3D 9 HAL (DX9+)","OpenGL 1.1 ICD",getString(R.string.gdi_test),getString(R.string.game_controls_test)};
         final String[] probes={"DDRAWVID.EXE","D3D5HAL.EXE","D3D6HAL.EXE","D3D7HAL.EXE","D3D8HAL.EXE","D3D9HAL.EXE","GL11ICD.EXE","GDIHAL.EXE","INPUTPAD.EXE"};
-        new MaterialAlertDialogBuilder(this).setTitle("Guest graphics diagnostics").setItems(labels,(dialog,i)->{
+        new MaterialAlertDialogBuilder(this).setTitle(getString(R.string.graphics_diagnostics)).setItems(labels,(dialog,i)->{
             if(i==2)runDirect3DTest();else {if("INPUTPAD.EXE".equals(probes[i]))saveProfile("NEO98GPU/INPUTPAD.EXE",InputProfile.WASD);runGraphicsProbe(probes[i],"probes/"+probes[i]);}
-        }).setNegativeButton("Cancel",null).show();
+        }).setNegativeButton(getString(R.string.cancel),null).show();
     }
     private void runDirect3DTest() { runGraphicsProbe("D3D6HAL.EXE","D3D6HAL.EXE"); }
     private void runGraphicsProbe(String name,String asset) {
@@ -548,29 +624,29 @@ public final class MainActivity extends AppCompatActivity {
         File test=new File(drive,path), dir=test.getParentFile();
         try {
             if(!test.getCanonicalPath().startsWith(drive.getCanonicalPath()+File.separator))
-                throw new IOException("Diagnostic path outside guest drive");
-            if(!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Cannot create diagnostic folder");
+                throw new IOException(getString(R.string.diagnostic_outside));
+            if(!dir.isDirectory() && !dir.mkdirs()) throw new IOException(getString(R.string.diagnostic_folder));
             byte[] code;
             try(InputStream in=getAssets().open(asset); ByteArrayOutputStream bytes=new ByteArrayOutputStream()) {
                 byte[] buf=new byte[8192]; int n;
-                while((n=in.read(buf))!=-1) { bytes.write(buf,0,n); if(bytes.size()>1024*1024) throw new IOException("Diagnostic too large"); }
+                while((n=in.read(buf))!=-1) { bytes.write(buf,0,n); if(bytes.size()>1024*1024) throw new IOException(getString(R.string.diagnostic_large)); }
                 code=bytes.toByteArray();
             }
             if(test.exists()) {
-                if(test.length()!=code.length) throw new IOException("Existing diagnostic has different contents");
+                if(test.length()!=code.length) throw new IOException(getString(R.string.diagnostic_different));
                 try(InputStream in=new FileInputStream(test)) {
-                    for(byte value:code) if(in.read()!=(value&255)) throw new IOException("Existing diagnostic has different contents");
+                    for(byte value:code) if(in.read()!=(value&255)) throw new IOException(getString(R.string.diagnostic_different));
                 }
             } else {
                 File pending=File.createTempFile("PROBE-",".tmp",dir);
                 try {
                     try(OutputStream out=new FileOutputStream(pending)){out.write(code);}
-                    if(test.exists() || !pending.renameTo(test)) throw new IOException("Cannot safely install diagnostic");
+                    if(test.exists() || !pending.renameTo(test)) throw new IOException(getString(R.string.diagnostic_install));
                 } finally { if(pending.exists()) pending.delete(); }
             }
             executables=GuestImport.listExecutables(drive);
             launchExecutable(path,true);
-        } catch(IOException e) { detail.setText("Graphics test unavailable: "+e.getMessage()); }
+        } catch(IOException e) { detail.setText(getString(R.string.graphics_unavailable)+e.getMessage()); }
     }
 
     private void pickIso() {
@@ -583,7 +659,7 @@ public final class MainActivity extends AppCompatActivity {
     private void cancelInstall() {
         if(!installing) return;
         cancelRequested.set(true);
-        detail.setText("Canceling installation…");
+        detail.setText(getString(R.string.canceling_install));
         if(backendInstalling) {
             try { NativeBridge.nativeCancelInstall(); } catch(Throwable ignored) {}
         }
@@ -593,7 +669,7 @@ public final class MainActivity extends AppCompatActivity {
         if(busy || selectedIso==null || !NativeBridge.installerAvailable()) return;
         final String key=IsoImport.normalizeKey(productKey.getText());
         if(key==null) {
-            productKey.setError("Enter a 25-character Windows product key.");
+            productKey.setError(getString(R.string.enter_key));
             return;
         }
         productKey.setText("");
@@ -602,7 +678,7 @@ public final class MainActivity extends AppCompatActivity {
         if(keyboard!=null) keyboard.hideSoftInputFromWindow(productKey.getWindowToken(),0);
         final Uri source=selectedIso;
         busy=true; installing=true; backendInstalling=false; cancelRequested.set(false); refresh();
-        detail.setText("Copying ISO into private app storage…");
+        detail.setText(getString(R.string.copying_iso_private));
         frameHandler.postDelayed(pollInstall,500);
         worker.execute(()->{
             File stage=new File(getFilesDir(),"setup-"+UUID.randomUUID().toString().substring(0,8));
@@ -613,24 +689,24 @@ public final class MainActivity extends AppCompatActivity {
             boolean promoted=false;
             String error=null;
             try {
-                if(!stage.mkdirs() || !logDir.mkdirs()) throw new IOException("Cannot create private installer staging");
+                if(!stage.mkdirs() || !logDir.mkdirs()) throw new IOException(getString(R.string.staging_failed));
                 InputStream in=getContentResolver().openInputStream(source);
-                if(in==null) throw new IOException("Cannot open selected ISO");
+                if(in==null) throw new IOException(getString(R.string.open_iso_failed));
                 IsoImport.copy(in,iso,cancelRequested,(bytes)->runOnUiThread(()->{
-                    if(!cancelRequested.get()) detail.setText("Copying ISO: "+bytes/(1024*1024)+" MiB");
+                    if(!cancelRequested.get()) detail.setText(getString(R.string.copying_iso)+bytes/(1024*1024)+getString(R.string.mib));
                 }));
-                if(cancelRequested.get()) throw new InterruptedIOException("Installation canceled");
+                if(cancelRequested.get()) throw new InterruptedIOException(getString(R.string.installation_canceled));
                 backendInstalling=true;
-                if(cancelRequested.get()) throw new InterruptedIOException("Installation canceled");
+                if(cancelRequested.get()) throw new InterruptedIOException(getString(R.string.installation_canceled));
                 int result=NativeBridge.nativeInstall(iso.getAbsolutePath(),dest.getAbsolutePath(),key,logDir.getAbsolutePath());
                 backendInstalling=false;
-                if(cancelRequested.get()) throw new InterruptedIOException("Installation canceled");
-                if(result!=0) throw new IOException("Installer returned "+result+". "+IsoImport.redact(NativeBridge.nativeInstallStatus()));
-                if(!GuestImport.isPreparedTree(dest)) throw new IOException("Installer finished without a prepared Neo98 drive");
+                if(cancelRequested.get()) throw new InterruptedIOException(getString(R.string.installation_canceled));
+                if(result!=0) throw new IOException(getString(R.string.installer_returned)+result+". "+localizedStatus(IsoImport.redact(NativeBridge.nativeInstallStatus())));
+                if(!GuestImport.isPreparedTree(dest)) throw new IOException(getString(R.string.installer_no_drive));
                 List<String> installed=GuestImport.listExecutables(dest);
-                if(installed.isEmpty()) throw new IOException("Installer produced no guest EXE files");
+                if(installed.isEmpty()) throw new IOException(getString(R.string.installer_no_exe));
                 File newJournal=new File(stage,"drive_c.registry");
-                if(!newJournal.isFile()) throw new IOException("Installer produced no registry journal");
+                if(!newJournal.isFile()) throw new IOException(getString(R.string.installer_no_registry));
                 driveStore.promote(dest,newJournal);
                 promoted=true;
                 executables=installed;
@@ -639,7 +715,7 @@ public final class MainActivity extends AppCompatActivity {
             } catch(Throwable e) { error=IsoImport.redact(e.toString()); }
             finally {
                 backendInstalling=false;
-                try { if(stage.exists()) GuestImport.deleteTree(stage); } catch(IOException e) { if(error==null) error="Installer cleanup: "+IsoImport.redact(e.toString()); }
+                try { if(stage.exists()) GuestImport.deleteTree(stage); } catch(IOException e) { if(error==null) error=getString(R.string.installer_cleanup)+IsoImport.redact(e.toString()); }
 
             }
             final String message=error;
@@ -647,8 +723,8 @@ public final class MainActivity extends AppCompatActivity {
             runOnUiThread(()->{
                 busy=false; installing=false; backendInstalling=false;
                 frameHandler.removeCallbacks(pollInstall); refresh();
-                if(installed) detail.setText("Windows setup completed. "+executables.size()+" guest EXE files available."+(message==null?"":"\n"+message));
-                else detail.setText((cancelRequested.get()?"Installation canceled.":"Installation failed.")+" Existing drive retained."+(message==null?"":"\n"+message));
+                if(installed) detail.setText(getString(R.string.setup_completed)+executables.size()+getString(R.string.guest_exe_available)+(message==null?"":"\n"+message));
+                else detail.setText((cancelRequested.get()?getString(R.string.installation_canceled_dot):getString(R.string.installation_failed))+getString(R.string.retained)+(message==null?"":"\n"+message));
             });
         });
     }
@@ -660,7 +736,7 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private void importGame(Uri uri) {
-        busy=true;refresh();detail.setText("Importing game files into C:/GAMES.");
+        busy=true;refresh();detail.setText(getString(R.string.importing_game));
         worker.execute(()->{
             File stage=new File(getFilesDir(),"import-"+UUID.randomUUID());
             String msg;
@@ -670,17 +746,17 @@ public final class MainActivity extends AppCompatActivity {
                     if(cursor!=null&&cursor.moveToFirst())name=cursor.getString(0);
                 }
                 try(InputStream in=getContentResolver().openInputStream(uri)) {
-                    if(in==null)throw new IOException("Cannot open selected document");
-                    File game=GameImport.install(in,name,drive,stage,(count,bytes)->runOnUiThread(()->detail.setText("Importing: "+bytes/(1024*1024)+" MiB")));
+                    if(in==null)throw new IOException(getString(R.string.open_document_failed));
+                    File game=GameImport.install(in,name,drive,stage,(count,bytes)->runOnUiThread(()->detail.setText(getString(R.string.importing)+bytes/(1024*1024)+getString(R.string.mib))));
                     executables=GuestImport.listExecutables(drive);
                     List<String> programs=GuestImport.listExecutables(game);
                     if(programs.size()==1){
                         selected=game.getAbsolutePath().substring(drive.getAbsolutePath().length()+1).replace((char)92,'/')+"/"+programs.get(0);
                         getPreferences(MODE_PRIVATE).edit().putString("exe",selected).apply();
                     }
-                    msg="Imported game into C:/GAMES/"+game.getName()+". "+programs.size()+" EXE files. Select and run its executable.";
+                    msg=getString(R.string.imported_game)+game.getName()+". "+programs.size()+getString(R.string.exe_select_run);
                 }
-            } catch(Exception e){msg="Game import failed: "+e.getMessage();}
+            } catch(Exception e){msg=getString(R.string.game_import_failed)+e.getMessage();}
             final String result=msg;
             runOnUiThread(()->{busy=false;refresh();detail.setText(result);});
         });
@@ -699,7 +775,7 @@ public final class MainActivity extends AppCompatActivity {
         if (busy) return;
         if(request==PICK_ISO) {
             selectedIso=data.getData();
-            String name="ISO document selected";
+            String name=getString(R.string.iso_document_selected);
             try(android.database.Cursor cursor=getContentResolver().query(selectedIso,new String[]{android.provider.OpenableColumns.DISPLAY_NAME},null,null,null)) {
                 if(cursor!=null && cursor.moveToFirst()) name=cursor.getString(0);
             } catch(Exception ignored) {}
@@ -709,7 +785,7 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private void importZip(Uri uri) {
-        busy=true; refresh(); detail.setText("Importing ZIP…"); preview.setVisibility(View.GONE);
+        busy=true; refresh(); detail.setText(getString(R.string.importing_zip)); preview.setVisibility(View.GONE);
         worker.execute(() -> {
             File stage = new File(getFilesDir(), "import-" + UUID.randomUUID());
 
@@ -717,15 +793,15 @@ public final class MainActivity extends AppCompatActivity {
             boolean promoted=false;
             try {
                 InputStream in=getContentResolver().openInputStream(uri);
-                if (in==null) throw new IOException("Cannot open selected document");
+                if (in==null) throw new IOException(getString(R.string.open_document_failed));
                 File imported;
                 try (InputStream source = in) {
                     imported = GuestImport.extract(source, stage, (count,bytes) -> runOnUiThread(
-                        () -> detail.setText("Importing: " + count + " entries, " + bytes/(1024*1024)+" MiB")));
+                        () -> detail.setText(getString(R.string.importing) + count + getString(R.string.entries) + bytes/(1024*1024)+getString(R.string.mib))));
                 }
-                if(!GuestImport.isPreparedTree(imported)) throw new IOException("ZIP lacks the prepared Neo98 .neo98-index sidecar");
+                if(!GuestImport.isPreparedTree(imported)) throw new IOException(getString(R.string.missing_index));
                 List<String> newlyFound = GuestImport.listExecutables(imported);
-                if (newlyFound.isEmpty()) throw new IOException("No guest EXE files found");
+                if (newlyFound.isEmpty()) throw new IOException(getString(R.string.no_guest_exe));
                 File importedJournal=DriveStore.findArchivedJournal(stage,imported);
                 driveStore.promote(imported,importedJournal);
                 promoted=true;
@@ -734,14 +810,14 @@ public final class MainActivity extends AppCompatActivity {
                 getPreferences(MODE_PRIVATE).edit().remove("exe").apply();
             } catch (Exception e) { error=e.toString(); }
             finally {
-                try { if (stage.exists()) GuestImport.deleteTree(stage); } catch (Exception e) { if (error==null) error="Cleanup: "+e; }
+                try { if (stage.exists()) GuestImport.deleteTree(stage); } catch (Exception e) { if (error==null) error=getString(R.string.cleanup)+e; }
                 try { File orphanJournal=new File(getFilesDir(),stage.getName()+".registry"); if(orphanJournal.exists()) GuestImport.deleteTree(orphanJournal); } catch(IOException ignored) {}
             }
             final String msg=error;
             final boolean ok=promoted;
             runOnUiThread(() -> {
                 busy=false; refresh();
-                detail.setText((ok ? "Imported "+executables.size()+" EXE files." : "Import failed. Previous drive retained.")+(msg==null?"":"\n"+msg));
+                detail.setText((ok ? getString(R.string.imported)+executables.size()+getString(R.string.exe_files) : getString(R.string.import_failed))+(msg==null?"":"\n"+msg));
             });
         });
     }
@@ -750,7 +826,7 @@ public final class MainActivity extends AppCompatActivity {
         if (executables.isEmpty()) return;
         final ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_list_item_1,new ArrayList<>(executables));
         LinearLayout container=new LinearLayout(this); container.setOrientation(LinearLayout.VERTICAL);
-        EditText query=new TextInputEditText(this); query.setSingleLine(true); query.setHint("Search filename or path"); container.addView(query);
+        EditText query=new TextInputEditText(this); query.setSingleLine(true); query.setHint(getString(R.string.search_exe)); container.addView(query);
         ListView list=new ListView(this); list.setAdapter(adapter); container.addView(list,new LinearLayout.LayoutParams(-1,dp(320)));
         query.addTextChangedListener(new android.text.TextWatcher() {
             public void beforeTextChanged(CharSequence s,int start,int count,int after) {}
@@ -764,7 +840,7 @@ public final class MainActivity extends AppCompatActivity {
             }
             public void afterTextChanged(android.text.Editable s) {}
         });
-        AlertDialog dialog=new MaterialAlertDialogBuilder(this).setTitle("Guest executable (drive C:)").setView(container).setNegativeButton("Cancel",null).create();
+        AlertDialog dialog=new MaterialAlertDialogBuilder(this).setTitle(getString(R.string.guest_executable)).setView(container).setNegativeButton(getString(R.string.cancel),null).create();
         list.setOnItemClickListener((p,v,pos,id)->{
             selected=adapter.getItem(pos); getPreferences(MODE_PRIVATE).edit().putString("exe",selected).apply(); refresh(); dialog.dismiss();
         });
@@ -784,7 +860,7 @@ public final class MainActivity extends AppCompatActivity {
     private void sendKey(int vk, int character) {
         if(!running) return;
         try { NativeBridge.nativeKey(vk,character,true); NativeBridge.nativeKey(vk,character,false); }
-        catch(Throwable e) { detail.setText("Guest keyboard unavailable: "+e); }
+        catch(Throwable e) { detail.setText(getString(R.string.keyboard_unavailable)+e); }
     }
 
     private void showFrameIfNew() {
@@ -823,17 +899,17 @@ public final class MainActivity extends AppCompatActivity {
         String exe=active?activeExe:selected;
         final InputProfile[] profiles=InputProfile.values();
         final String[] labels=new String[profiles.length];
-        for(int i=0;i<profiles.length;i++)labels[i]=profiles[i].label;
+        for(int i=0;i<profiles.length;i++)labels[i]=profileLabel(profiles[i]);
         InputProfile current=active?runProfile:profileFor(exe);
-        new MaterialAlertDialogBuilder(this).setTitle("Input profile")
+        new MaterialAlertDialogBuilder(this).setTitle(getString(R.string.input_profile))
             .setSingleChoiceItems(labels,current.ordinal(),(dialog,index)->{
                 dialog.dismiss();InputProfile next=profiles[index];saveProfile(exe,next);
                 if(active){
-                    releaseInputs();runProfile=next;mouseButton.setText("Controls: "+next.label);
+                    releaseInputs();runProfile=next;mouseButton.setText(getString(R.string.controls_prefix)+profileLabel(next));
                     if(next.overlay()&&!fullscreenDesktop)enterDesktopFullscreen();
                     else updateGameOverlay();
                 } else refresh();
-            }).setNegativeButton("Cancel",null).show();
+            }).setNegativeButton(getString(R.string.cancel),null).show();
     }
     private void sendRelative(int dx,int dy,int mask){
         if(running)try{NativeBridge.nativeRelativePointer(dx,dy,mask);}catch(Throwable ignored){}
@@ -951,7 +1027,7 @@ public final class MainActivity extends AppCompatActivity {
         if(show)releaseInputs();
         controls.setVisibility(show?View.VISIBLE:View.GONE);
         if(gameOverlay!=null)gameOverlay.setVisibility(show?View.GONE:View.VISIBLE);
-        fullscreenMenu.setText(show?"Hide":"Menu");
+        fullscreenMenu.setText(show?getString(R.string.hide):getString(R.string.menu));
         if(!show) {
             android.view.inputmethod.InputMethodManager keyboard=(android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);
             if(keyboard!=null) keyboard.hideSoftInputFromWindow(guestText.getWindowToken(),0);
@@ -968,7 +1044,7 @@ public final class MainActivity extends AppCompatActivity {
         preview.setVisibility(View.VISIBLE);
         desktopStage.addView(controls,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
         controls.setVisibility(View.GONE); touchModeButton.setVisibility(View.GONE);
-        fullscreenMenu=button("Menu",v->toggleDesktopControls());
+        fullscreenMenu=button(getString(R.string.menu),v->toggleDesktopControls());
         fullscreenMenu.setTextSize(11); fullscreenMenu.setMinHeight(0); ((MaterialButton)fullscreenMenu).setInsetTop(0); ((MaterialButton)fullscreenMenu).setInsetBottom(0); fullscreenMenu.setPadding(0,0,0,0);
         FrameLayout.LayoutParams menuParams=new FrameLayout.LayoutParams(dp(64),dp(42),Gravity.TOP|Gravity.RIGHT);
         menuParams.setMargins(dp(8),dp(8),dp(8),dp(8));
@@ -999,30 +1075,30 @@ public final class MainActivity extends AppCompatActivity {
         if (!NativeBridge.available() || exe == null || busy || !executables.contains(exe)) return;
 
         activeExe=exe;runProfile=profileFor(exe);overlayMouseButtons=0;touchMouse.cancel();relativeTouch.cancel();
-        busy=true; running=true; NativeBridge.nativeResetFrame(); frameStamp=0; liveFrame=null; livePixels=null; frameWidth=frameHeight=0; scrollMode=false; touchModeButton.setText("Touch: Mouse"); stopButton.setEnabled(true); refresh(); preview.setVisibility(View.GONE); preview.setImageDrawable(null);
+        busy=true; running=true; NativeBridge.nativeResetFrame(); frameStamp=0; liveFrame=null; livePixels=null; frameWidth=frameHeight=0; scrollMode=false; touchModeButton.setText(getString(R.string.touch_mouse)); stopButton.setEnabled(true); refresh(); preview.setVisibility(View.GONE); preview.setImageDrawable(null);
         if(desktop||runProfile.overlay()) enterDesktopFullscreen(); frameHandler.postDelayed(pollFrame,300);
-        detail.setText("Running C:\\"+exe.replace('/','\\')+" …");
+        detail.setText(getString(R.string.running_c)+exe.replace('/','\\')+" …");
         worker.execute(() -> {
             String message;
             Bitmap frame=null;
             try {
                 File chosen=new File(drive,exe);
                 if (!chosen.isFile() || !chosen.getCanonicalPath().startsWith(drive.getCanonicalPath()+File.separator))
-                    throw new IOException("Selected EXE is unavailable");
-                if (!output.isDirectory() && !output.mkdirs()) throw new IOException("Cannot create output folder");
+                    throw new IOException(getString(R.string.exe_unavailable));
+                if (!output.isDirectory() && !output.mkdirs()) throw new IOException(getString(R.string.output_folder));
                 File png = new File(output,"frame.png");
-                if (png.exists() && !png.delete()) throw new IOException("Cannot remove stale frame");
+                if (png.exists() && !png.delete()) throw new IOException(getString(R.string.stale_frame));
                 int code = NativeBridge.nativeRunInteractive(drive.getAbsolutePath(),"C:\\"+exe.replace('/','\\'), output.getAbsolutePath());
-                String nativeStatus = NativeBridge.nativeStatus();
-                message="Native run returned "+code+".\n"+nativeStatus;
+                String nativeStatus = localizedStatus(NativeBridge.nativeStatus());
+                message=getString(R.string.native_returned)+code+".\n"+nativeStatus;
                 if (png.isFile()) {
                     BitmapFactory.Options opt = new BitmapFactory.Options(); opt.inJustDecodeBounds=true;
                     BitmapFactory.decodeFile(png.getAbsolutePath(),opt);
                     if (opt.outWidth > 0 && opt.outHeight > 0 && ((long)opt.outWidth*opt.outHeight)<=16777216L)
                         frame=BitmapFactory.decodeFile(png.getAbsolutePath());
                 }
-                if (frame==null) message+="\nNo guest framebuffer was produced.";
-            } catch (Throwable e) { message="Native run failed: "+e; }
+                if (frame==null) message+=getString(R.string.no_frame);
+            } catch (Throwable e) { message=getString(R.string.native_failed)+e; }
             final String m=message; final Bitmap b=frame;
             runOnUiThread(()->{
                 detail.setText(m); if (b!=null) { preview.setImageBitmap(b); preview.setVisibility(View.VISIBLE); }

@@ -1,0 +1,191 @@
+<resources>
+    <string name="theme_dark" formatted="false">"Тёмная"</string>
+    <string name="theme_light" formatted="false">"Светлая"</string>
+    <string name="theme_system" formatted="false">"Системная"</string>
+    <string name="system_default" formatted="false">"Как в системе"</string>
+    <string name="appearance" formatted="false">"Тема"</string>
+    <string name="change_appearance" formatted="false">"Сменить тему?"</string>
+    <string name="unsaved_key" formatted="false">"Несохранённый ключ продукта будет очищен. Установленная Windows не изменится."</string>
+    <string name="change_theme" formatted="false">"Сменить тему"</string>
+    <string name="cancel" formatted="false">"Отмена"</string>
+    <string name="windows_setup" formatted="false">"Установка Windows"</string>
+    <string name="hide_windows_setup" formatted="false">"Скрыть установку Windows"</string>
+    <string name="windows_setup_import" formatted="false">"Установка / импорт Windows"</string>
+    <string name="hide_diagnostics" formatted="false">"Скрыть диагностику"</string>
+    <string name="advanced_diagnostics" formatted="false">"Дополнительно / диагностика"</string>
+    <string name="version_subtitle" formatted="false">"Android ARM64 / 0.4.0 бета"</string>
+    <string name="appearance_prefix" formatted="false">"Тема: "</string>
+    <string name="start_windows" formatted="false">"Запустить Windows 98"</string>
+    <string name="intro" formatted="false">"Запускайте программы Windows 98 SE на ARM64. Для установки используйте свой ISO и ключ продукта или импортируйте готовый диск."</string>
+    <string name="checking_runtime" formatted="false">"Проверка среды выполнения."</string>
+    <string name="windows_se_setup" formatted="false">"Установка Windows 98 SE"</string>
+    <string name="choose_iso" formatted="false">"1. Выбрать ISO Windows 98 SE"</string>
+    <string name="no_iso" formatted="false">"ISO не выбран."</string>
+    <string name="iso_selected" formatted="false">"ISO выбран."</string>
+    <string name="key_hint" formatted="false">"Ключ продукта Windows"</string>
+    <string name="key_help" formatted="false">"25 символов"</string>
+    <string name="install_windows" formatted="false">"2. Установить Windows 98"</string>
+    <string name="cancel_install" formatted="false">"Отменить установку"</string>
+    <string name="setup_help" formatted="false">"Используйте собственный совместимый ISO Windows 98 SE и подлинный ключ продукта. Интерфейс Neo98 не сохраняет ключ."</string>
+    <string name="setup_unavailable" formatted="false">"В этой сборке установка из ISO недоступна. Ниже можно импортировать готовый ZIP диска Neo98."</string>
+    <string name="setup_unavailable_short" formatted="false">"В этой сборке установка из ISO недоступна. Ниже можно импортировать готовый ZIP диска Neo98."</string>
+    <string name="import_prepared" formatted="false">"Дополнительно: импорт ZIP Neo98"</string>
+    <string name="zip_help" formatted="false">"ZIP должен содержать готовую структуру диска C: с файлом .neo98-index и папкой WINDOWS. Прежний диск сохраняется до успешного импорта."</string>
+    <string name="games_apps" formatted="false">"Игры и приложения"</string>
+    <string name="import_game" formatted="false">"Импортировать игру EXE / ZIP"</string>
+    <string name="select_exe" formatted="false">"Выбрать EXE"</string>
+    <string name="select_profile" formatted="false">"Профиль управления: выберите EXE"</string>
+    <string name="run_exe" formatted="false">"Запустить EXE"</string>
+    <string name="run_fullscreen" formatted="false">"Запустить EXE на весь экран"</string>
+    <string name="controls_help" formatted="false">"Экспериментальная среда выполнения. Графика и ввод работают в поддерживаемых программах. Рабочий стол: одно касание — ЛКМ, второе касание — ПКМ в точке первого пальца, перетаскивание — перемещение окон. Для каждой игры можно выбрать прямое касание или экранные кнопки. Режим «Прокрутка» позволяет прокручивать страницу. Звук и полная эмуляция оборудования не гарантируются."</string>
+    <string name="test_cpu" formatted="false">"Проверить x86"</string>
+    <string name="test_gpu" formatted="false">"Проверить Vulkan"</string>
+    <string name="test_d3d6" formatted="false">"Проверить Direct3D 6"</string>
+    <string name="graphics_tests" formatted="false">"Тесты графики: DirectDraw / D3D / OpenGL"</string>
+    <string name="about" formatted="false">"Экспериментальная среда. Исходный проект: horvath456/neo98. Windows и игры не входят в комплект. Root не требуется."</string>
+    <string name="stop_guest" formatted="false">"Остановить программу"</string>
+    <string name="stopping_guest" formatted="false">"Остановка программы."</string>
+    <string name="stop_failed" formatted="false">"Ошибка остановки: "</string>
+    <string name="desktop_controls" formatted="false">"Управление: рабочий стол"</string>
+    <string name="touch_mouse" formatted="false">"Касание: мышь"</string>
+    <string name="touch_scroll" formatted="false">"Касание: прокрутка"</string>
+    <string name="type_guest" formatted="false">"Ввод текста в Windows"</string>
+    <string name="backspace" formatted="false">"Backspace"</string>
+    <string name="left_key" formatted="false">"←"</string>
+    <string name="up_key" formatted="false">"↑"</string>
+    <string name="down_key" formatted="false">"↓"</string>
+    <string name="right_key" formatted="false">"→"</string>
+    <string name="runtime_loaded" formatted="false">"Среда выполнения ARM64 загружена."</string>
+    <string name="runtime_unavailable" formatted="false">"Среда выполнения недоступна."</string>
+    <string name="wait_operation" formatted="false">"Дождитесь завершения текущей операции."</string>
+    <string name="toolkit_verified" formatted="false">"Установщик готов. Инструменты уже проверены."</string>
+    <string name="preparing_toolkit" formatted="false">"Подготовка установщика: "</string>
+    <string name="mib" formatted="false">" МиБ"</string>
+    <string name="prepare_toolkit_error" formatted="false">"Не удалось подготовить установщик"</string>
+    <string name="checking_qemu" formatted="false">"Проверка компонентов установщика и запуска QEMU."</string>
+    <string name="installer_unavailable" formatted="false">"Установщик недоступен: "</string>
+    <string name="input_profile_prefix" formatted="false">"Профиль управления: "</string>
+    <string name="controls_prefix" formatted="false">"Управление: "</string>
+    <string name="exe_found" formatted="false">" файлов EXE найдено"</string>
+    <string name="no_drive" formatted="false">"Диск Windows не установлен"</string>
+    <string name="cpu_fex" formatted="false">"CPU: FEX (экспериментально)"</string>
+    <string name="cpu_unicorn" formatted="false">"CPU: Unicorn (совместимость)"</string>
+    <string name="unicorn_choice" formatted="false">"Unicorn (совместимость)"</string>
+    <string name="fex_choice" formatted="false">"FEX (экспериментальное ускорение)"</string>
+    <string name="cpu_engine" formatted="false">"Движок x86"</string>
+    <string name="cpu_selected" formatted="false">"Движок выбран для следующего запуска."</string>
+    <string name="restart_neo98" formatted="false">"Перезапуск Neo98"</string>
+    <string name="cpu_restart_help" formatted="false">"После запуска программы или диагностики сменить движок нельзя. Сохраните выбор, закройте и снова откройте Neo98. Диск Windows сохранится."</string>
+    <string name="save_close" formatted="false">"Сохранить и закрыть"</string>
+    <string name="executing_cpu" formatted="false">"Проверка движка x86."</string>
+    <string name="cpu_returned" formatted="false">"Результат проверки x86: "</string>
+    <string name="cpu_failed" formatted="false">"Ошибка проверки CPU: "</string>
+    <string name="testing_vulkan" formatted="false">"Проверка аппаратного рендеринга Vulkan и чтения пикселей."</string>
+    <string name="vulkan_passed" formatted="false">"Аппаратный тест Vulkan пройден."</string>
+    <string name="vulkan_failed" formatted="false">"Ошибка аппаратного теста Vulkan ("</string>
+    <string name="vulkan_unavailable" formatted="false">"Проверка Vulkan недоступна: "</string>
+    <string name="directdraw_memory" formatted="false">"DirectDraw (видеопамять)"</string>
+    <string name="gdi_test" formatted="false">"Ускорение GDI (шаблон ROP3)"</string>
+    <string name="game_controls_test" formatted="false">"Тест игрового управления (WASD)"</string>
+    <string name="graphics_diagnostics" formatted="false">"Диагностика графики Windows"</string>
+    <string name="diagnostic_outside" formatted="false">"Путь теста за пределами диска Windows"</string>
+    <string name="diagnostic_folder" formatted="false">"Не удалось создать папку теста"</string>
+    <string name="diagnostic_large" formatted="false">"Слишком большой файл теста"</string>
+    <string name="diagnostic_different" formatted="false">"Существующий файл теста имеет другое содержимое"</string>
+    <string name="diagnostic_install" formatted="false">"Не удалось безопасно установить тест"</string>
+    <string name="graphics_unavailable" formatted="false">"Графический тест недоступен: "</string>
+    <string name="canceling_install" formatted="false">"Отмена установки."</string>
+    <string name="enter_key" formatted="false">"Введите 25-значный ключ продукта Windows."</string>
+    <string name="copying_iso_private" formatted="false">"Копирование ISO в хранилище приложения."</string>
+    <string name="staging_failed" formatted="false">"Не удалось создать рабочую папку установщика"</string>
+    <string name="open_iso_failed" formatted="false">"Не удалось открыть выбранный ISO"</string>
+    <string name="copying_iso" formatted="false">"Копирование ISO: "</string>
+    <string name="installation_canceled" formatted="false">"Установка отменена"</string>
+    <string name="installer_returned" formatted="false">"Код завершения установщика: "</string>
+    <string name="installer_no_drive" formatted="false">"Установщик не создал готовый диск Neo98"</string>
+    <string name="installer_no_exe" formatted="false">"Установщик не создал файлов EXE"</string>
+    <string name="installer_no_registry" formatted="false">"Установщик не создал журнал реестра"</string>
+    <string name="installer_cleanup" formatted="false">"Очистка установщика: "</string>
+    <string name="setup_completed" formatted="false">"Установка Windows завершена. "</string>
+    <string name="guest_exe_available" formatted="false">" файлов EXE доступно."</string>
+    <string name="installation_canceled_dot" formatted="false">"Установка отменена."</string>
+    <string name="installation_failed" formatted="false">"Ошибка установки."</string>
+    <string name="retained" formatted="false">" Прежний диск сохранён."</string>
+    <string name="importing_game" formatted="false">"Импорт файлов игры в C:/GAMES."</string>
+    <string name="open_document_failed" formatted="false">"Не удалось открыть выбранный файл"</string>
+    <string name="importing" formatted="false">"Импорт: "</string>
+    <string name="imported_game" formatted="false">"Игра импортирована в C:/GAMES/"</string>
+    <string name="exe_select_run" formatted="false">" файлов EXE. Выберите и запустите программу."</string>
+    <string name="game_import_failed" formatted="false">"Ошибка импорта игры: "</string>
+    <string name="iso_document_selected" formatted="false">"ISO выбран"</string>
+    <string name="importing_zip" formatted="false">"Импорт ZIP."</string>
+    <string name="entries" formatted="false">" файлов, "</string>
+    <string name="missing_index" formatted="false">"В ZIP отсутствует файл .neo98-index"</string>
+    <string name="no_guest_exe" formatted="false">"Файлы EXE не найдены"</string>
+    <string name="cleanup" formatted="false">"Очистка: "</string>
+    <string name="imported" formatted="false">"Импортировано: "</string>
+    <string name="exe_files" formatted="false">" файлов EXE."</string>
+    <string name="import_failed" formatted="false">"Ошибка импорта. Прежний диск сохранён."</string>
+    <string name="search_exe" formatted="false">"Поиск по имени файла или пути"</string>
+    <string name="guest_executable" formatted="false">"Программа Windows (диск C:)"</string>
+    <string name="keyboard_unavailable" formatted="false">"Клавиатура Windows недоступна: "</string>
+    <string name="input_profile" formatted="false">"Профиль управления"</string>
+    <string name="hide" formatted="false">"Скрыть"</string>
+    <string name="menu" formatted="false">"Меню"</string>
+    <string name="running_c" formatted="false">"Запуск C:\\"</string>
+    <string name="exe_unavailable" formatted="false">"Выбранный EXE недоступен"</string>
+    <string name="output_folder" formatted="false">"Не удалось создать папку вывода"</string>
+    <string name="stale_frame" formatted="false">"Не удалось удалить прежний кадр"</string>
+    <string name="native_returned" formatted="false">"Код завершения: "</string>
+    <string name="no_frame" formatted="false">"\nКадр Windows не получен."</string>
+    <string name="native_failed" formatted="false">"Ошибка выполнения: "</string>
+    <string name="language_title" formatted="false">"Язык"</string>
+    <string name="language_prefix" formatted="false">"Язык: "</string>
+    <string name="language_system" formatted="false">"Как в системе"</string>
+    <string name="language_english" formatted="false">"English"</string>
+    <string name="language_russian" formatted="false">"Русский"</string>
+    <string name="change_language" formatted="false">"Сменить язык?"</string>
+    <string name="change_language_confirm" formatted="false">"Сменить язык"</string>
+    <string name="profile_desktop" formatted="false">"Жесты рабочего стола"</string>
+    <string name="profile_direct" formatted="false">"Прямое касание"</string>
+    <string name="profile_wasd" formatted="false">"Игровое управление (WASD)"</string>
+    <string name="profile_arrows" formatted="false">"Игровое управление (стрелки)"</string>
+    <string name="mouse_lmb" formatted="false">"ЛКМ"</string>
+    <string name="mouse_rmb" formatted="false">"ПКМ"</string>
+    <string name="key_space" formatted="false">"Пробел"</string>
+    <string name="native_ready" formatted="false">"Установщик готов: Python, FAT, OCR и запуск BIOS QEMU проверены"</string>
+    <string name="native_verify" formatted="false">"Проверка Python, FAT, OCR и BIOS QEMU"</string>
+    <string name="native_start_setup" formatted="false">"Запуск установки Windows 98 SE с выбранного ISO"</string>
+    <string name="native_setup_done" formatted="false">"Установка Windows завершена; диск C: проверен"</string>
+    <string name="native_setup_cancelled" formatted="false">"Установка отменена"</string>
+    <string name="native_setup_timeout" formatted="false">"Истекло время ожидания установщика"</string>
+    <string name="native_preflight_failed" formatted="false">"Ошибка предварительной проверки установщика, код "</string>
+    <string name="native_installer_error" formatted="false">"Ошибка установщика: "</string>
+    <string name="native_config_failed" formatted="false">"Ошибка настройки установщика: "</string>
+    <string name="native_load_runtime" formatted="false">"Загрузка среды Windows; CPU: "</string>
+    <string name="native_guest_started" formatted="false">"Программа запущена; CPU: "</string>
+    <string name="native_guest_stopped" formatted="false">"Программа остановлена"</string>
+    <string name="native_guest_exited" formatted="false">"Программа завершилась с кодом "</string>
+    <string name="native_guest_failed" formatted="false">"Ошибка программы: "</string>
+    <string name="native_guest_startup_failed" formatted="false">"Ошибка запуска программы: "</string>
+    <string name="native_guest_input_wait" formatted="false">"Программа ожидает ввода; кадр сохранён"</string>
+    <string name="native_guest_limit" formatted="false">"Истекло 30 секунд наблюдения; кадр сохранён"</string>
+    <string name="native_setup_iso" formatted="false">"Установка: проверка ISO"</string>
+    <string name="native_setup_disk" formatted="false">"Установка: подготовка диска"</string>
+    <string name="native_setup_start" formatted="false">"Установка: запуск Windows 98"</string>
+    <string name="native_dos" formatted="false">"Установка: DOS запущена"</string>
+    <string name="native_cd" formatted="false">"Установка: установочный CD найден"</string>
+    <string name="native_bootable" formatted="false">"Установка: диск C: подготовлен к загрузке"</string>
+    <string name="native_setup_started" formatted="false">"Установка: запущен установщик Windows"</string>
+    <string name="native_first_desktop" formatted="false">"Установка: рабочий стол Windows открыт"</string>
+    <string name="native_reboot" formatted="false">"Установка: перезагрузка QEMU"</string>
+    <string name="native_copy_setup" formatted="false">"Установка: копирование файлов в "</string>
+    <string name="native_registry" formatted="false">"Установка: импорт реестра и подготовка файлов"</string>
+    <string name="native_checksum" formatted="false">"Установка: проверка контрольных сумм"</string>
+    <string name="native_setup_error" formatted="false">"Установка: ошибка: "</string>
+    <string name="native_setup_cancel" formatted="false">"Установка: отменено"</string>
+    <string name="native_windows_ready" formatted="false">"Windows 98 готова: диск C: "</string>
+    <string name="native_setup_tools" formatted="false">"Установщик: FAT и OCR проверены"</string>
+    <string name="native_setup_bios" formatted="false">"Установщик: запуск BIOS QEMU и получение кадра проверены"</string>
+    <string name="native_renderer" formatted="false">"; рендерер: "</string>
+</resources>
