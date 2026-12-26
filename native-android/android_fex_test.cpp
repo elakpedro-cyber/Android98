@@ -9,10 +9,47 @@
 using namespace X86;
 static void require(bool ok,const char *why){if(!ok){std::fprintf(stderr,"FAIL %s\n",why);std::exit(1);}}
 static void ck(unsigned code){if(code){std::fprintf(stderr,"CPU error %u %s\n",code,CpuErrorText(code));std::exit(1);}}
+static void flush_probe(Cpu *cpu){
+ // FlushInstructionCache is a whole-address-space operation. Probe pages
+ // across a 1MiB group boundary, sparse low/high code, and an empty flush.
+ {
+  constexpr unsigned sparse[]={0x000ff000,0x00100000,0x12345000,0xf0000000};
+  constexpr unsigned char mov[]={0xb8,0,0,0,0};
+  for(unsigned at:sparse)ck(cpu->Map(at,4096,Prot::All));
+  auto install=[&](unsigned at,unsigned value){
+   unsigned char bytes[sizeof mov];std::memcpy(bytes,mov,sizeof mov);
+   std::memcpy(bytes+1,&value,4);ck(cpu->Write(at,bytes,sizeof bytes));
+  };
+  auto verify=[&](unsigned at,unsigned value){
+   ck(cpu->Run(at,at+sizeof mov,0));unsigned got=0;ck(cpu->Get(Reg::Eax,got));
+   require(got==value,"sparse translated code value");
+  };
+  for(unsigned i=0;i<4;++i){install(sparse[i],100+i);verify(sparse[i],100+i);}
+  // HostPointer writes bypass the Write() invalidation hook by design. An
+  // explicit FlushCode must discard those translations.
+  for(unsigned i=0;i<4;++i){
+   auto *ptr=static_cast<unsigned char*>(cpu->HostPointer(sparse[i],sizeof mov));
+   require(ptr,"sparse host pointer");unsigned value=200+i;std::memcpy(ptr+1,&value,4);
+  }
+  ck(cpu->FlushCode());
+  for(unsigned i=0;i<4;++i)verify(sparse[i],200+i);
+  ck(cpu->Unmap(sparse[1],4096));ck(cpu->Map(sparse[1],4096,Prot::All));
+  install(sparse[1],333);verify(sparse[1],333);
+  ck(cpu->FlushCode());
+  constexpr int iterations=1000;
+  const auto start=std::chrono::steady_clock::now();
+  for(int i=0;i<iterations;++i)ck(cpu->FlushCode());
+  const auto elapsed=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();
+  std::printf("FEX empty whole-space flush: %d iterations, %.3f ms total, %.3f us/call\n",iterations,elapsed,elapsed*1000/iterations);
+  for(unsigned at:sparse)ck(cpu->Unmap(at,4096));
+  puts("PASS: sparse code flush, direct writes, remap and repeated flush");
+ }
+}
 int main(int argc,char **argv){
  const auto backend=argc>1&&std::strcmp(argv[1],"unicorn")==0?CpuBackend::Unicorn:CpuBackend::Fex;
  Cpu *p=nullptr;ck(CreateCpu(backend,p,"Android FEX validation"));std::unique_ptr<Cpu> cpu(p);
  require(cpu->Backend()==backend,"engine identity");
+ if(argc>1&&std::strcmp(argv[1],"flush-only")==0){flush_probe(cpu.get());return 0;}
  constexpr unsigned code=0x10000,data=0x20000,share=0x30000;
  ck(cpu->Map(code,4096,Prot::All));ck(cpu->Map(data,4096,Prot::Read|Prot::Write));
  // Repeated x86 integer arithmetic: 1,000,000 * (eax += 3).
@@ -48,5 +85,6 @@ int main(int argc,char **argv){
  ck(cpu->Unmap(share,8192));LinuxSharedMemory::Free(shared);
  ck(cpu->Unmap(data,4096));ck(cpu->Map(data,4096,Prot::Read|Prot::Write));ck(cpu->Read(data,&v,4));require(v==0,"private remap zero");
  puts("PASS: arithmetic, code invalidation, shared aliases, page protection, fresh pages");
+ if(backend==CpuBackend::Fex)flush_probe(cpu.get());
  return 0;
 }

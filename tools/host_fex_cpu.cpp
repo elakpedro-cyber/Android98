@@ -349,6 +349,26 @@ class FexCpu final : public Cpu
     uint8_t *pages = nullptr, *write_reported = nullptr; // GuestPages entries
     uint8_t *host_backed = nullptr; // one per host page
     uint8_t *checked = nullptr, *drops = nullptr, *host_prot = nullptr, *has_side = nullptr, *emul = nullptr; // per host page
+    // Track the number of translated guest pages in each 1 MiB region.
+    // FlushCode used to walk all 1,048,576 PageCode flags, even if there
+    // were no translations. This bounded, allocation-free index is also
+    // safe on the guest fault path. Page flags remain the source of truth.
+    static constexpr unsigned CodeGroupBits=8, CodeGroupPages=1u<<CodeGroupBits;
+    uint16_t code_group_counts[GuestPages/CodeGroupPages]{};
+    void MarkCodePage(unsigned page)
+    {
+        if (!(pages[page] & PageCode)) {
+            pages[page] |= PageCode;
+            ++code_group_counts[page>>CodeGroupBits];
+        }
+    }
+    void ClearCodePage(unsigned page)
+    {
+        if (pages[page] & PageCode) {
+            pages[page] &= ~PageCode;
+            --code_group_counts[page>>CodeGroupBits];
+        }
+    }
     // Private guest pages inside a shared host page: their own 4 KiB.
     std::unordered_map<unsigned, uint8_t *> side;
     std::unordered_map<uint64_t, uint64_t> emulated_pages;
@@ -1150,6 +1170,10 @@ class FexCpu final : public Cpu
         const uint64_t end = ((address + size - 1) >> GuestPageBits) + 1;
         for (uint64_t page = address >> GuestPageBits; page < end;)
         {
+            if (!code_group_counts[page>>CodeGroupBits]) {
+                page=std::min(end,((page>>CodeGroupBits)+1)<<CodeGroupBits);
+                continue;
+            }
             if (!(pages[page] & PageCode)) { ++page; continue; }
             const uint64_t begin = page++;
             while (page < end && (pages[page] & PageCode)) ++page;
@@ -1157,7 +1181,7 @@ class FexCpu final : public Cpu
             // per contiguous code range avoids quadratic work on DLL/heap
             // release while keeping unrelated translations alive.
             InvalidateRange(begin << GuestPageBits, (page - begin) << GuestPageBits);
-            for (uint64_t p = begin; p < page; ++p) pages[p] &= ~PageCode;
+            for (uint64_t p = begin; p < page; ++p) ClearCodePage((unsigned)p);
             const unsigned shift = host_page_bits - GuestPageBits;
             for (uint64_t h = begin >> shift; h <= (page - 1) >> shift; ++h) ApplyHost(h);
         }
@@ -1165,7 +1189,7 @@ class FexCpu final : public Cpu
     void DropPage(unsigned page)
     {
         InvalidateRange((uint64_t)page << GuestPageBits, 1u << GuestPageBits);
-        pages[page] &= ~PageCode;
+        ClearCodePage(page);
         ApplyHost(page >> (host_page_bits - GuestPageBits));
     }
     // Every code page of a host page loses its translations and its mark.
@@ -1253,7 +1277,7 @@ class FexCpu final : public Cpu
         }
         for (uint64_t p = start >> GuestPageBits; p <= std::min(start + length - 1, WindowBytes - 1) >> GuestPageBits; ++p)
             if (pages[p] & PageMapped)
-                pages[p] |= PageCode;
+                MarkCodePage((unsigned)p);
         for (uint64_t h = start >> host_page_bits; h <= std::min(start + length - 1, WindowBytes - 1) >> host_page_bits; ++h)
             if (host_backed[h])
                 ApplyHost(h);

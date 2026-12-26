@@ -158,7 +158,7 @@ class Store
     bool Opened(U node) const;
     // System-tree layer. Borrow pulls one entry in, Populate a whole directory,
     // Reclaim drops borrowed file bytes again when the volume runs out of room.
-    U Borrow(U parent, const char *name) const;
+    U Borrow(U parent, const char *name, U *next_free = nullptr) const;
     bool TreeHidden(U directory) const;
     void Populate(U directory) const;
     bool Reclaim(U needed, U keep) const;
@@ -185,8 +185,7 @@ class Store
     // A mounted read-only medium such as the CD-ROM drive.
     bool Sealed(U node) const;
     U DriveOf(U node) const;
-    U Adopt(U parent, const char *name) const;
-    void Fill(U directory) const;
+    U Adopt(U parent, const char *name, U *next_free = nullptr) const;
     // Copy-on-write: make the node's bytes live in the writable provider.
     U Promote(U node);
     // A directory of the tree with everything below it, before it moves.

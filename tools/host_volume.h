@@ -1081,60 +1081,67 @@ class Drive final : public Volume::Backend
             closedir(directory);
             std::sort(present.begin(), present.end());
         }
-        for (auto it = folder.records.begin(); it != folder.records.end();)
-        {
-            bool alive = it->tombstone || it->pin;
-            for (const auto &entry : present)
-                alive = alive || Same(entry.first, it->name);
-            if (alive)
-                ++it;
-            else
+        // Index only this read of the directory. Keep the index's order,
+        // duplicate records, pins and tombstones exactly as before; a
+        // folded-name lookup avoids comparing every sidecar record with
+        // every on-disk name (particularly large readonly Downloads mirrors).
+        std::unordered_set<std::string> present_names;
+        for (const auto &entry : present)
+            present_names.insert(Upper(entry.first));
+        const auto old_size = folder.records.size();
+        folder.records.erase(std::remove_if(folder.records.begin(), folder.records.end(),
+            [&](const Record &record)
             {
-                it = folder.records.erase(it);
-                folder.dirty = true;
-            }
-        }
+                return !record.tombstone && !record.pin &&
+                       !present_names.count(Upper(record.name));
+            }), folder.records.end());
+        if (folder.records.size() != old_size)
+            folder.dirty = true;
+        std::unordered_map<std::string, std::vector<size_t>> record_indices;
+        for (size_t i = 0; i < folder.records.size(); ++i)
+            if (!folder.records[i].pin)
+                record_indices[Upper(folder.records[i].name)].push_back(i);
         // Two names of the disk may be one for the guest (an umlaut in both
         // spellings): the one this runtime writes itself is the entry.
         std::unordered_set<std::string> exact;
         for (const auto &[name, disk] : present)
         {
-            bool known = false;
-            for (auto &record : folder.records)
+            const std::string key_name = Upper(name);
+            const auto known = record_indices.find(key_name);
+            if (known != record_indices.end())
             {
-                if (record.pin || !Same(record.name, name))
-                    continue;
-                known = true;
-                const std::string key_name = Upper(name);
-                if (disk == ToHost(record.name))
+                for (const size_t index : known->second)
                 {
-                    exact.insert(key_name);
-                    folder.spelled.erase(key_name);
-                }
-                else if (!exact.count(key_name))
-                    folder.spelled.emplace(key_name, disk);
-                // A file put in by hand under the name of an entry the guest
-                // removed: the file is the entry now, made anew where the
-                // one of the drive below was removed. The tombstone only
-                // stood for the removal; it must not hide what came later.
-                if (record.tombstone)
-                {
-                    record.tombstone = record.opaque = false;
-                    record.replaced = true;
-                    record.alias.clear();
-                    struct stat child;
-                    if (!stat((host + "/" + disk).c_str(), &child))
+                    auto &record = folder.records[index];
+                    if (disk == ToHost(record.name))
                     {
-                        record.attributes = Attributes(child);
-                        U date = 0, time = 0;
-                        Encode(child.st_mtime, date, time);
-                        record.created = Files::TimeStamp{date, time, 0};
+                        exact.insert(key_name);
+                        folder.spelled.erase(key_name);
                     }
-                    folder.dirty = true;
+                    else if (!exact.count(key_name))
+                        folder.spelled.emplace(key_name, disk);
+                    // A file put in by hand under the name of an entry the guest
+                    // removed: the file is the entry now, made anew where the
+                    // one of the drive below was removed. The tombstone only
+                    // stood for the removal; it must not hide what came later.
+                    if (record.tombstone)
+                    {
+                        record.tombstone = record.opaque = false;
+                        record.replaced = true;
+                        record.alias.clear();
+                        struct stat child;
+                        if (!stat((host + "/" + disk).c_str(), &child))
+                        {
+                            record.attributes = Attributes(child);
+                            U date = 0, time = 0;
+                            Encode(child.st_mtime, date, time);
+                            record.created = Files::TimeStamp{date, time, 0};
+                        }
+                        folder.dirty = true;
+                    }
                 }
-            }
-            if (known)
                 continue;
+            }
             Record record;
             record.name = name;
             if (disk == ToHost(name))
@@ -1149,6 +1156,7 @@ class Drive final : public Volume::Backend
                 Encode(child.st_mtime, date, time);
                 record.created = Files::TimeStamp{date, time, 0};
             }
+            record_indices[key_name].push_back(folder.records.size());
             folder.records.push_back(record);
             folder.dirty = true;
         }

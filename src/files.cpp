@@ -8,6 +8,8 @@
 #include <new>
 #include <stdio.h>
 #include <string.h>
+#include <string>
+#include <unordered_set>
 namespace Files
 {
 namespace
@@ -434,7 +436,7 @@ bool Store::TreeHidden(U directory) const
 }
 // Pull one entry of the mounted tree into the volume. The copy carries the
 // original metadata; its bytes stay in the tree until the first read.
-U Store::Borrow(U parent, const char *name) const
+U Store::Borrow(U parent, const char *name, U *next_free) const
 {
     auto *backend = SystemTree::Mounted();
     if (!backend || parent >= capacity || !nodes[parent].used || !(nodes[parent].attributes & 16) ||
@@ -448,12 +450,17 @@ U Store::Borrow(U parent, const char *name) const
     if (!backend->Find(path, entry))
         return Invalid;
     U node = Invalid;
-    for (U i = 1; i < capacity; ++i)
+    // During a single directory population there are no intervening table
+    // removals. Keep the same lowest-free-slot allocation, without rescanning
+    // all slots already passed for each successive record.
+    for (U i = next_free ? *next_free : 1; i < capacity; ++i)
         if (!nodes[i].used)
         {
             node = i;
             break;
         }
+    if (next_free)
+        *next_free = node == Invalid ? capacity : node + 1;
     if (node == Invalid)
         return Invalid;
     auto &n = nodes[node];
@@ -474,7 +481,7 @@ U Store::Borrow(U parent, const char *name) const
 // The writable volume of this drive is the layer above the system tree. Its
 // entries carry their own metadata; a tombstone record hides a tree entry the
 // guest removed in an earlier run.
-U Store::Adopt(U parent, const char *name) const
+U Store::Adopt(U parent, const char *name, U *next_free) const
 {
     auto *backend = Provider(parent);
     if (!backend || parent >= capacity || !nodes[parent].used || !(nodes[parent].attributes & 16))
@@ -487,12 +494,17 @@ U Store::Adopt(U parent, const char *name) const
     if (!backend->Find(path, entry))
         return Invalid;
     U node = Invalid;
-    for (U i = 1; i < capacity; ++i)
+    // During a single directory population there are no intervening table
+    // removals. Keep the same lowest-free-slot allocation, without rescanning
+    // all slots already passed for each successive record.
+    for (U i = next_free ? *next_free : 1; i < capacity; ++i)
         if (!nodes[i].used)
         {
             node = i;
             break;
         }
+    if (next_free)
+        *next_free = node == Invalid ? capacity : node + 1;
     if (node == Invalid)
         return Invalid;
     auto &n = nodes[node];
@@ -519,47 +531,64 @@ U Store::Adopt(U parent, const char *name) const
         n.times[i] = entry.times[i];
     return node;
 }
-void Store::Fill(U directory) const
-{
-    auto *backend = Provider(directory);
-    if (!backend)
-        return;
-    char path[260];
-    if (!Path(directory, path))
-        return;
-    Volume::Entry entry;
-    for (U index = 0; backend->Child(path, index, entry); ++index)
-    {
-        bool known = false;
-        for (U i = 1; i < capacity && !known; ++i)
-            known = nodes[i].used && nodes[i].parent == directory &&
-                    (Equal(nodes[i].name, entry.name) || (*nodes[i].alias && Equal(nodes[i].alias, entry.name)));
-        if (!known)
-            Adopt(directory, entry.name);
-    }
-}
 void Store::Populate(U directory) const
 {
     if (directory >= capacity || !nodes[directory].used || nodes[directory].populated)
         return;
     nodes[directory].populated = true;
-    Fill(directory);
-    auto *backend = SystemTree::Mounted();
-    if (!backend || DriveOf(directory) != 2 || TreeHidden(directory))
-        return;
     char path[260];
     if (!Path(directory, path))
         return;
-    SystemTree::Entry entry;
-    for (U index = 0; backend->Child(path, index, entry); ++index)
+
+    // A mounted Win98 tree raises the table to 24,576 slots. Previously
+    // every child (even a new one) walked the entire table to check its name
+    // or 8.3 alias, making a cold listing proportional to nodes * entries.
+    // This index exists only for the duration of one listing: mutations and
+    // volatile-provider refreshes retain exactly their previous semantics.
+    std::unordered_set<std::string> known;
+    auto folded = [](const char *name)
     {
-        bool known = false;
-        for (U i = 1; i < capacity && !known; ++i)
-            known = nodes[i].used && nodes[i].parent == directory &&
-                    (Equal(nodes[i].name, entry.name) || (*nodes[i].alias && Equal(nodes[i].alias, entry.name)));
-        if (!known)
-            Borrow(directory, entry.name);
+        std::string key;
+        for (; *name; ++name)
+            key += char(Win98ShortAlias::NameFold((unsigned char)*name));
+        return key;
+    };
+    auto remember = [&](U id)
+    {
+        known.insert(folded(nodes[id].name));
+        if (*nodes[id].alias)
+            known.insert(folded(nodes[id].alias));
+    };
+    for (U i = 1; i < capacity; ++i)
+        if (nodes[i].used && nodes[i].parent == directory)
+            remember(i); // tombstones are deliberately included
+    U next_free = 1;
+
+    if (auto *backend = Provider(directory))
+    {
+        Volume::Entry entry;
+        for (U index = 0; backend->Child(path, index, entry); ++index)
+            if (!known.count(folded(entry.name)))
+            {
+                // Keep the provider's Find check in Adopt: a Child can be a
+                // pin or can have disappeared since the listing began.
+                const U id = Adopt(directory, entry.name, &next_free);
+                if (id != Invalid)
+                    remember(id);
+            }
     }
+
+    auto *tree = SystemTree::Mounted();
+    if (!tree || DriveOf(directory) != 2 || TreeHidden(directory))
+        return;
+    SystemTree::Entry entry;
+    for (U index = 0; tree->Child(path, index, entry); ++index)
+        if (!known.count(folded(entry.name)))
+        {
+            const U id = Borrow(directory, entry.name, &next_free);
+            if (id != Invalid)
+                remember(id);
+        }
 }
 // Borrowed file bytes are a cache of the tree and can always be read again.
 bool Store::Reclaim(U needed, U keep) const
