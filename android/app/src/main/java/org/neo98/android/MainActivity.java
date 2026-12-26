@@ -44,7 +44,7 @@ public final class MainActivity extends Activity {
     private ImageView preview;
     private boolean busy, running;
     private EditText guestText;
-    private LinearLayout controls;
+    private LinearLayout controls; private ScrollView scroll; private Button touchModeButton; private boolean scrollMode;
     private int mouseMode=1, pointerButtons=0, frameWidth=0, frameHeight=0;
     private long frameStamp=0;
     private final android.os.Handler frameHandler=new android.os.Handler(android.os.Looper.getMainLooper());
@@ -52,7 +52,7 @@ public final class MainActivity extends Activity {
         @Override public void run() {
             if (!running) return;
             showFrameIfNew();
-            try { String state=NativeBridge.nativeStatus(); if (state!=null && !state.isEmpty() && stopButton.isEnabled()) detail.setText(state); } catch(Throwable ignored) {}
+            try { String state=NativeBridge.nativeStatus(); if (state!=null && !state.isEmpty() && stopButton.isEnabled()) if(!state.contentEquals(detail.getText())) detail.setText(state); } catch(Throwable ignored) {}
             frameHandler.postDelayed(this,200);
         }
     };
@@ -71,11 +71,12 @@ public final class MainActivity extends Activity {
         driveStore=new DriveStore(getFilesDir());
         output = new File(getFilesDir(), "run_output");
         selected = getPreferences(MODE_PRIVATE).getString("exe", null);
-        ScrollView scroll = new ScrollView(this);
+        LinearLayout root=new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(0xfff1f0ed); 
+        scroll = new ScrollView(this);
         LinearLayout ui = new LinearLayout(this); ui.setOrientation(LinearLayout.VERTICAL); ui.setPadding(dp(22),dp(28),dp(22),dp(28));
         ui.setBackgroundColor(0xfff1f0ed);
-        scroll.addView(ui); setContentView(scroll);
-        scroll.setOnApplyWindowInsetsListener((view, insets) -> {
+        scroll.addView(ui); root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1)); setContentView(root);
+        root.setOnApplyWindowInsetsListener((view, insets) -> {
             if (android.os.Build.VERSION.SDK_INT >= 30) {
                 android.graphics.Insets bars = insets.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout());
                 view.setPadding(bars.left,bars.top,bars.right,bars.bottom);
@@ -117,14 +118,14 @@ public final class MainActivity extends Activity {
         chooseButton = button("2   Select guest EXE",v -> chooseExecutable()); ui.addView(chooseButton);
         selection = label("",14); selection.setPadding(0,dp(6),0,dp(12)); ui.addView(selection);
         launchButton = button("3   Run guest EXE",v -> launch()); ui.addView(launchButton);
-        TextView hint = label("Experimental guest runtime. Rendering and input are limited to supported guest programs. Touch the frame to click or drag; switch the mouse button for right click. No audio or full hardware emulation is promised.",13);
+        TextView hint = label("Experimental guest runtime. Rendering and input are limited to supported guest programs. Touch the frame to click or drag. Switch Touch: Scroll to scroll the page; controls stay pinned below. No audio or full hardware emulation is promised.",13);
         hint.setPadding(0,dp(6),0,dp(14)); ui.addView(hint);
         preview = new ImageView(this); preview.setAdjustViewBounds(true); preview.setScaleType(ImageView.ScaleType.FIT_CENTER);
         preview.setBackgroundColor(0xff141414); preview.setVisibility(View.GONE);
         ui.addView(preview,new LinearLayout.LayoutParams(-1,-2));
         preview.setOnTouchListener((view,event)->onGuestPointer(event));
         controls=new LinearLayout(this); controls.setOrientation(LinearLayout.VERTICAL); controls.setVisibility(View.GONE);
-        ui.addView(controls);
+        root.addView(controls,new LinearLayout.LayoutParams(-1,-2)); controls.setBackgroundColor(0xffe9e8e4); controls.setPadding(dp(8),0,dp(8),dp(4));
         LinearLayout row=new LinearLayout(this);
         stopButton=button("Stop guest",v->{
             try { NativeBridge.nativeStop(); detail.setText("Stopping guest…"); }
@@ -133,8 +134,15 @@ public final class MainActivity extends Activity {
         mouseButton=button("Mouse: Left",v->{
             mouseMode=mouseMode==1?2:1; mouseButton.setText(mouseMode==1?"Mouse: Left":"Mouse: Right");
         });
+        touchModeButton=button("Touch: Mouse",v->{
+            scrollMode=!scrollMode;
+            pointerButtons=0;
+            preview.getParent().requestDisallowInterceptTouchEvent(false);
+            touchModeButton.setText(scrollMode?"Touch: Scroll":"Touch: Mouse");
+        });
         row.addView(stopButton,new LinearLayout.LayoutParams(0,-2,1));
         row.addView(mouseButton,new LinearLayout.LayoutParams(0,-2,1));
+        row.addView(touchModeButton,new LinearLayout.LayoutParams(0,-2,1));
         controls.addView(row);
         guestText=new EditText(this);
         guestText.setSingleLine(true); guestText.setHint("Type into guest");
@@ -419,7 +427,14 @@ public final class MainActivity extends Activity {
         ListView list=new ListView(this); list.setAdapter(adapter); container.addView(list,new LinearLayout.LayoutParams(-1,dp(320)));
         query.addTextChangedListener(new android.text.TextWatcher() {
             public void beforeTextChanged(CharSequence s,int start,int count,int after) {}
-            public void onTextChanged(CharSequence s,int start,int before,int count) { adapter.getFilter().filter(s); }
+            public void onTextChanged(CharSequence s,int start,int before,int count) {
+                String needle=s.toString().trim().toLowerCase(Locale.ROOT).replace((char)92,'/');
+                adapter.setNotifyOnChange(false);
+                adapter.clear();
+                for(String item:executables)
+                    if(item.toLowerCase(Locale.ROOT).contains(needle)) adapter.add(item);
+                adapter.notifyDataSetChanged();
+            }
             public void afterTextChanged(android.text.Editable s) {}
         });
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Guest executable (drive C:)").setView(container).setNegativeButton("Cancel",null).create();
@@ -454,14 +469,14 @@ public final class MainActivity extends Activity {
             if(options.outWidth<=0 || options.outHeight<=0 || (long)options.outWidth*options.outHeight>16777216L) return;
             Bitmap frame=BitmapFactory.decodeFile(png.getAbsolutePath());
             if(frame==null) return;
-            frameWidth=frame.getWidth(); frameHeight=frame.getHeight();
+            boolean firstFrame=frameWidth==0; frameWidth=frame.getWidth(); frameHeight=frame.getHeight();
             frameStamp=png.lastModified();
-            preview.setImageBitmap(frame); preview.setVisibility(View.VISIBLE);
+            preview.setImageBitmap(frame); preview.setVisibility(View.VISIBLE); if(firstFrame) scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
         } catch(RuntimeException ignored) {}
     }
 
     private boolean onGuestPointer(android.view.MotionEvent e) {
-        if(!running || frameWidth<=0 || frameHeight<=0) return false;
+        if(!running || scrollMode || frameWidth<=0 || frameHeight<=0) return false;
         int action=e.getActionMasked();
         if(action==MotionEvent.ACTION_DOWN) {
             preview.getParent().requestDisallowInterceptTouchEvent(true);
@@ -480,7 +495,7 @@ public final class MainActivity extends Activity {
     private void launch() {
         if (!NativeBridge.available() || selected == null || busy) return;
         final String exe=selected;
-        busy=true; running=true; frameStamp=new File(output,"frame.png").lastModified(); frameWidth=frameHeight=0; pointerButtons=0; stopButton.setEnabled(true); refresh(); preview.setVisibility(View.GONE); preview.setImageDrawable(null);
+        busy=true; running=true; frameStamp=new File(output,"frame.png").lastModified(); frameWidth=frameHeight=0; pointerButtons=0; scrollMode=false; touchModeButton.setText("Touch: Mouse"); stopButton.setEnabled(true); refresh(); preview.setVisibility(View.GONE); preview.setImageDrawable(null);
         frameHandler.postDelayed(pollFrame,300);
         detail.setText("Running C:\\"+exe.replace('/','\\')+" …");
         worker.execute(() -> {
