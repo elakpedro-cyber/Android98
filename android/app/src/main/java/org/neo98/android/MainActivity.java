@@ -65,6 +65,8 @@ public final class MainActivity extends AppCompatActivity {
     private boolean fastCursor, cursorBridgeFailed;
     private boolean busy, running;
     private Button cpuButton, profileButton,editLayoutButton;
+    private Button networkButton,guestNetworkButton,networkProbeButton;
+    private boolean networkPreferred,networkSessionAllowed;
     private boolean fexAvailable,cpuFex;
     private GuestKeyboardView guestKeyboard;
     private FrameLayout homeStage,guestSurface;
@@ -451,6 +453,12 @@ public final class MainActivity extends AppCompatActivity {
         cpuButton=button(cpuLabel(),v->chooseCpu());
         cpuButton.setVisibility(fexAvailable?View.VISIBLE:View.GONE);
         runtime.addView(cpuButton);
+        networkPreferred=getPreferences(MODE_PRIVATE).getBoolean("guest_network_enabled",GuestNetworkPolicy.DEFAULT_ENABLED);
+        networkButton=button("",v->toggleGuestNetwork());
+        runtime.addView(networkButton,new LinearLayout.LayoutParams(-1,-2));
+        TextView networkHelp=label(getString(R.string.network_help),12);
+        networkHelp.setPadding(0,0,0,dp(6));runtime.addView(networkHelp);
+        updateNetworkUi();
 
         TextView intro = label(getString(R.string.intro), 15);
         intro.setPadding(0,dp(12),0,dp(16)); runtime.addView(intro);
@@ -515,6 +523,11 @@ public final class MainActivity extends AppCompatActivity {
         d3dProbeButton=button(getString(R.string.test_d3d6),v->runDirect3DTest()); diagnosticsSection.addView(d3dProbeButton);
         graphicsProbeButton=button(getString(R.string.graphics_tests),v->chooseGraphicsProbe());
         diagnosticsSection.addView(graphicsProbeButton);
+        networkProbeButton=button(getString(R.string.network_test),v->{
+            if(!networkPreferred){Toast.makeText(this,R.string.network_test_off,Toast.LENGTH_LONG).show();return;}
+            runGraphicsProbe("NETCHECK.EXE","probes/NETCHECK.EXE");
+        });
+        diagnosticsSection.addView(networkProbeButton);
         TextView about=label(getString(R.string.about),12);
         about.setPadding(0,dp(6),0,dp(8)); diagnosticsSection.addView(about);
         preview = new GuestCursorView(this); preview.setAdjustViewBounds(true); preview.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -577,6 +590,9 @@ public final class MainActivity extends AppCompatActivity {
         Button layoutEditorButton=button(getString(R.string.editor_open),v->openControlEditor(true));
         keyboardRow.addView(layoutEditorButton,new LinearLayout.LayoutParams(0,-2,1));
         controls.addView(keyboardRow);
+        guestNetworkButton=button("",v->toggleGuestNetwork());
+        controls.addView(guestNetworkButton,new LinearLayout.LayoutParams(-1,-2));
+        updateNetworkUi();
         guestKeyboard=new GuestKeyboardView(this,this::sendGuestKey,this::closeGuestKeyboard);
         guestKeyboard.setVisibility(View.GONE);
         status.setText(NativeBridge.available() ? getString(R.string.runtime_loaded) : getString(R.string.runtime_unavailable));
@@ -684,6 +700,8 @@ public final class MainActivity extends AppCompatActivity {
         languageButton.setEnabled(!busy);
         if(pendingThemeUpdate&&!busy&&controlEditor==null){pendingThemeUpdate=false; frameHandler.post(this::recreate);}
         if(cpuButton!=null)cpuButton.setEnabled(!busy && fexAvailable);
+        if(networkButton!=null)networkButton.setEnabled(!busy||running);
+        updateNetworkUi();
         boolean shared=sharedAvailable();
         sharedButton.setEnabled(!busy);
         sharedRefreshButton.setEnabled(!busy&&sharedUri!=null&&SharedDownloads.hasReadGrant(getContentResolver(),sharedUri));
@@ -699,6 +717,7 @@ public final class MainActivity extends AppCompatActivity {
         smokeButton.setEnabled(!busy && NativeBridge.available());
         gpuSmokeButton.setEnabled(!busy && NativeBridge.available());
         d3dProbeButton.setEnabled(!busy && NativeBridge.available() && desktopExecutable()!=null); graphicsProbeButton.setEnabled(!busy && NativeBridge.available() && desktopExecutable()!=null);
+        networkProbeButton.setEnabled(!busy && NativeBridge.available() && desktopExecutable()!=null);
         if(!fullscreenDesktop) controls.setVisibility(running?View.VISIBLE:View.GONE);
         chooseButton.setEnabled(!busy && !executables.isEmpty());
         desktopButton.setEnabled(!busy && NativeBridge.available() && desktopExecutable()!=null);
@@ -710,6 +729,34 @@ public final class MainActivity extends AppCompatActivity {
         launchButton.setEnabled(!busy && valid && NativeBridge.available()); fullscreenLaunchButton.setEnabled(!busy && valid && NativeBridge.available());
         if (valid) selection.setText(guestPath(selected));
         else selection.setText(GuestImport.isPreparedTree(drive) ? executables.size()+getString(R.string.exe_found) : getString(R.string.no_drive));
+    }
+
+    private void updateNetworkUi(){
+        if(networkButton!=null)networkButton.setText(getString(networkPreferred?R.string.network_on:R.string.network_off));
+        if(guestNetworkButton!=null){
+            guestNetworkButton.setText(getString(R.string.network_session,
+                getString(networkSessionAllowed?R.string.network_allowed:R.string.network_blocked),
+                getString(networkPreferred?R.string.network_allowed:R.string.network_blocked)));
+            guestNetworkButton.setEnabled(running);
+        }
+    }
+    private void setNetworkPreference(boolean enabled){
+        networkPreferred=enabled;
+        getPreferences(MODE_PRIVATE).edit().putBoolean("guest_network_enabled",enabled).apply();
+        updateNetworkUi();
+    }
+    private void toggleGuestNetwork(){
+        if(busy&&!running)return;
+        if(networkPreferred){
+            setNetworkPreference(false);
+            if(running&&networkSessionAllowed)
+                Toast.makeText(this,R.string.network_restart_disable,Toast.LENGTH_LONG).show();
+            return;
+        }
+        new MaterialAlertDialogBuilder(this).setTitle(R.string.network_enable_title)
+            .setMessage(R.string.network_warning)
+            .setPositiveButton(R.string.network_enable,(d,w)->setNetworkPreference(true))
+            .setNegativeButton(R.string.cancel,null).show();
     }
 
     private String cpuLabel(){return cpuFex?getString(R.string.cpu_fex):getString(R.string.cpu_unicorn);}
@@ -773,6 +820,8 @@ public final class MainActivity extends AppCompatActivity {
     private void runDirect3DTest() { runGraphicsProbe("D3D6HAL.EXE","D3D6HAL.EXE"); }
     private void runGraphicsProbe(String name,String asset) {
         if(busy || desktopExecutable()==null) return;
+        final boolean networkProbe="NETCHECK.EXE".equals(name);
+        if(networkProbe&&!networkPreferred){Toast.makeText(this,R.string.network_test_off,Toast.LENGTH_LONG).show();return;}
         final String path="NEO98GPU/"+name;
         File test=new File(drive,path), dir=test.getParentFile();
         try {
@@ -798,7 +847,7 @@ public final class MainActivity extends AppCompatActivity {
                 } finally { if(pending.exists()) pending.delete(); }
             }
             executables=scanAllExecutables();
-            launchExecutable(path,true);
+            launchExecutable(path,true,!networkProbe);
         } catch(IOException e) { detail.setText(getString(R.string.graphics_unavailable)+e.getMessage()); }
     }
 
@@ -1490,9 +1539,12 @@ public final class MainActivity extends AppCompatActivity {
         return GuestDisplay.forScreen(metrics.widthPixels,metrics.heightPixels);
     }
 
-    private void launchExecutable(String exe, boolean desktop) {
+    private void launchExecutable(String exe, boolean desktop){launchExecutable(exe,desktop,false);}
+    private void launchExecutable(String exe, boolean desktop,boolean diagnostic) {
         if (!NativeBridge.available() || exe == null || busy || !executables.contains(exe)) return;
 
+        final boolean networkForThisRun=GuestNetworkPolicy.allowedForRun(networkPreferred,diagnostic,exe);
+        networkSessionAllowed=networkForThisRun;
         activeExe=exe;runProfile=profileFor(exe);overlayMouseButtons=0;gesturePointer.cancel();relativeTouch.cancel();
         guestKeyboard.resetSession();
         busy=true; running=true; NativeBridge.nativeResetFrame(); frameStamp=0; liveFrame=null; livePixels=null; frameWidth=frameHeight=0; scrollMode=false; touchModeButton.setText(getString(R.string.touch_mouse)); stopButton.setEnabled(true); refresh(); preview.setVisibility(View.GONE); preview.setImageDrawable(null);
@@ -1513,7 +1565,7 @@ public final class MainActivity extends AppCompatActivity {
                 if (!output.isDirectory() && !output.mkdirs()) throw new IOException(getString(R.string.output_folder));
                 File png = new File(output,"frame.png");
                 if (png.exists() && !png.delete()) throw new IOException(getString(R.string.stale_frame));
-                int code = NativeBridge.nativeRunInteractive(drive.getAbsolutePath(),guestPath(exe),output.getAbsolutePath(),guestMode[0],guestMode[1],sharedAvailable()?sharedRoot.getAbsolutePath():null);
+                int code = NativeBridge.nativeRunInteractive(drive.getAbsolutePath(),guestPath(exe),output.getAbsolutePath(),guestMode[0],guestMode[1],sharedAvailable()?sharedRoot.getAbsolutePath():null,networkForThisRun);
                 String nativeStatus = localizedStatus(NativeBridge.nativeStatus());
                 message=getString(R.string.native_returned)+code+".\n"+nativeStatus;
                 if (png.isFile()) {
@@ -1527,7 +1579,7 @@ public final class MainActivity extends AppCompatActivity {
             final String m=message; final Bitmap b=frame;
             runOnUiThread(()->{
                 detail.setText(m); if (b!=null) { preview.setImageBitmap(b); preview.setVisibility(View.VISIBLE); }
-                abandonControlEditor(); closeGuestKeyboard(); releaseInputs(); disableFastCursor(); running=false; busy=false; resetPerformance(); leaveDesktopFullscreen(); activeExe=null; refresh();
+                abandonControlEditor(); closeGuestKeyboard(); releaseInputs(); disableFastCursor(); running=false; networkSessionAllowed=false; busy=false; resetPerformance(); leaveDesktopFullscreen(); activeExe=null; refresh();
             });
         });
     }

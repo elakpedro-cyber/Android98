@@ -13,7 +13,7 @@
     <string name="windows_setup_import" formatted="false">"Windows setup / import"</string>
     <string name="hide_diagnostics" formatted="false">"Hide diagnostics"</string>
     <string name="advanced_diagnostics" formatted="false">"Advanced / diagnostics"</string>
-    <string name="version_subtitle" formatted="false">"Android ARM64 / 0.4.12 beta"</string>
+    <string name="version_subtitle" formatted="false">"Android ARM64 / 0.4.13 beta"</string>
     <string name="appearance_prefix" formatted="false">"Appearance: "</string>
     <string name="start_windows" formatted="false">"Start Windows 98"</string>
     <string name="intro" formatted="false">"Run Windows 98 SE apps on ARM64. Install with your own ISO and product key, or import a prepared drive."</string>
@@ -248,4 +248,16 @@
     <string name="editor_key_advanced_hint">Enter a decimal number (1–255) or hexadecimal code (0x01–0xFF). Unusual or reserved codes may not work.</string>
     <string name="editor_key_advanced_invalid">Enter 1–255 or 0x01–0xFF</string>
     <string name="editor_key_raw_label">Code %1$s</string>
+    <string name="network_on">Windows internet: enabled</string>
+    <string name="network_off">Windows internet: disabled</string>
+    <string name="network_help">Off by default. Changes apply to the next guest launch. Graphics diagnostics are always offline. The network test runs only when requested.</string>
+    <string name="network_allowed">allowed</string>
+    <string name="network_blocked">blocked</string>
+    <string name="network_session">Network access: now %1$s | next launch %2$s (tap to change)</string>
+    <string name="network_enable_title">Allow Windows network access?</string>
+    <string name="network_enable">Allow next launch</string>
+    <string name="network_restart_disable">Network access is still allowed for this guest session. Stop and restart the guest to disable it.</string>
+    <string name="network_warning">Windows 98 and Internet Explorer are obsolete and unsafe online. Use only trusted games and servers. Modern HTTPS may not work. Neo98 does not automatically forward router ports; do not expose the old guest to the internet. This uses your existing Android connection without changing Android data settings. Changes apply only after the next guest launch.</string>
+    <string name="network_test">Test Windows network</string>
+    <string name="network_test_off">Enable Windows internet on the main screen first.</string>
 </resources>

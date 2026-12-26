@@ -30,7 +30,7 @@ final class NativeBridge {
     static native long[] nativePerformanceStats();
     static native void nativeSetFastCursorEnabled(boolean enabled);
     static native long nativeCopyCursor(int[] argb,int[] state,long lastSerial);
-    static native int nativeRunInteractive(String driveC, String guestExe, String outputDir,int width,int height,String sharedFolder);
+    static native int nativeRunInteractive(String driveC, String guestExe, String outputDir,int width,int height,String sharedFolder,boolean networkEnabled);
     static native void nativeStop();
     static native void nativePointer(int x, int y, int buttons);
     static native void nativeRelativePointer(int dx, int dy, int buttons);

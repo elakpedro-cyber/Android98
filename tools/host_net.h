@@ -78,9 +78,19 @@ class PosixSockets : public NetHost::Sockets
         address = ntohl(parsed.s_addr);
         return true;
     }
-    // Startup: the existing environment override wins over machine/CLI settings.
+    // Android uses the same IPv4 provider for client connections, but never
+    // permits guest TCP listeners on a host network interface. Configure this
+    // before the session starts; no environment or guest bind may widen it.
+    void RestrictListenersToLoopback()
+    {
+        loopback_listeners_only = true;
+        listen_address = 0x7f000001;
+    }
+    // Startup: the existing environment override wins over machine/CLI
+    // settings on desktop hosts only.
     bool ConfigureListen(const std::string &policy)
     {
+        if (loopback_listeners_only) return SetListen("127.0.0.1");
         const char *override = getenv("NEO98_NET_LISTEN");
         return SetListen(override && *override ? override : policy.c_str());
     }
@@ -88,7 +98,7 @@ class PosixSockets : public NetHost::Sockets
     bool SetListen(const char *policy)
     {
         U address;
-        if (!ParseListen(policy, address)) return false;
+        if (!ParseListen(policy, address) || (loopback_listeners_only && !Loopback(address))) return false;
         listen_address = address;
         return true;
     }
@@ -177,7 +187,25 @@ class PosixSockets : public NetHost::Sockets
         const sockaddr_in in = Address(address, port);
         return Result(::bind(Fd(id), (const sockaddr *)&in, sizeof in));
     }
-    int Listen(int id, int backlog) override { return Result(::listen(Fd(id), backlog > 0 ? backlog : 5)); }
+    int Listen(int id, int backlog) override
+    {
+        if (loopback_listeners_only)
+        {
+            U address = 0, port = 0;
+            const int result = Name(id, false, address, port);
+            if (result < 0) return result;
+            // An unbound socket can acquire a loopback ephemeral endpoint.
+            // An already bound non-loopback socket must not become a listener:
+            // the guest provider normally rebinds it via ListenAddress.
+            if (!address && !port)
+            {
+                const int bound = Bind(id, listen_address, 0);
+                if (bound < 0) return bound;
+            }
+            else if (!Loopback(address)) return -NetHost::Access;
+        }
+        return Result(::listen(Fd(id), backlog > 0 ? backlog : 5));
+    }
     int Accept(int id, U &address, U &port) override
     {
         sockaddr_in in{};
@@ -185,7 +213,8 @@ class PosixSockets : public NetHost::Sockets
         const int fd = ::accept(Fd(id), (sockaddr *)&in, &length);
         if (fd < 0) return -Map(errno);
         // Without the cable no connection comes in from the network.
-        if (!online && !Local(ntohl(in.sin_addr.s_addr)))
+        if ((loopback_listeners_only && !Loopback(ntohl(in.sin_addr.s_addr))) ||
+            (!online && !Local(ntohl(in.sin_addr.s_addr))))
         {
             ::close(fd);
             return -NetHost::WouldBlock;
@@ -319,6 +348,9 @@ class PosixSockets : public NetHost::Sockets
     }
     int Membership(int id, bool join, U group, U local) override
     {
+        // An offline Android session must not emit a multicast membership
+        // report merely because a guest asks to join a network group.
+        if (loopback_listeners_only && !online) return -NetHost::NetworkUnreachable;
         ip_mreq request{};
         request.imr_multiaddr.s_addr = htonl(group);
         request.imr_interface.s_addr = htonl(local);
@@ -449,6 +481,9 @@ class PosixSockets : public NetHost::Sockets
     }
     int Query(const char *name, U address) override
     {
+        // The guest DNS bridge itself drops questions with the cable out.
+        // Keep the Android provider fail-closed even if called directly.
+        if (loopback_listeners_only && !online) return -1;
         std::lock_guard<std::mutex> hold(lock);
         int ticket = -1;
         for (size_t i = 0; i < lookups.size(); ++i)
@@ -597,6 +632,8 @@ class PosixSockets : public NetHost::Sockets
         name[size - 1] = 0;
         return true;
     }
+    // This address policy is also used by fixed-port UDP clients. Preserve
+    // explicit local source addresses; restricted TCP is enforced in Listen.
     U ListenAddress(U address) override { return address ? address : listen_address; }
 
   private:
@@ -654,7 +691,9 @@ class PosixSockets : public NetHost::Sockets
         name[size - 1] = 0;
         return true;
     }
+    static bool Loopback(U address) { return (address >> 24) == 127; }
     U listen_address = 0x7f000001;
+    bool loopback_listeners_only = false;
     // The cable, and what each socket has to do with it.
     std::atomic<bool> online{true};
     std::vector<U> own;   // the host's addresses when the cable was pulled

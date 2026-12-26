@@ -107,3 +107,8 @@ The pure Java test classes in android/tests cover ZIP import and touch/key mappi
 
 ## 0.4.12 keyboard binding picker
 - 106 named keys grouped into letters, numbers/symbols, navigation/control, F1-F12 and numeric keypad. Raw/reserved virtual key codes are not listed by default; advanced explicit decimal/hex entry preserves legacy bindings.
+
+## 0.4.13 optional Windows networking
+- Explicit opt-in before a Windows session, default off. Uses Neo98's native Winsock/host POSIX IPv4 network provider and Android INTERNET permission; no QEMU or root is required. Existing sessions keep their launch-time policy.
+- The network check explicitly runs original NETCHECK.EXE: Winsock startup, a local UDP round trip, public example.com DNS and TCP/HTTP. A local UDP test does not prove remote co-op compatibility. Modern HTTPS and legacy DOS/IPX networking are not promised.
+- Do not use the legacy Internet Explorer for sensitive browsing. No router port or firewall changes; inbound TCP listeners remain local on Android.

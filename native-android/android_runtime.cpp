@@ -167,7 +167,7 @@ struct JavaString
     ~JavaString() { if (text) env->ReleaseStringUTFChars(str, text); }
 };
 }
-static int Run(const char *drive_c, const char *guest_exe, const char *output_dir, bool interactive, int desktop_width=0, int desktop_height=0, const char *shared_dir=nullptr)
+static int Run(const char *drive_c, const char *guest_exe, const char *output_dir, bool interactive, int desktop_width=0, int desktop_height=0, const char *shared_dir=nullptr, bool network_enabled=false)
 {
     std::unique_lock<std::mutex> lock(run_mutex, std::try_to_lock);
     if (!lock.owns_lock()) return 3;
@@ -204,7 +204,10 @@ static int Run(const char *drive_c, const char *guest_exe, const char *output_di
         const auto slash = executable.find_last_of((char)92);
         if (slash != std::string::npos) options.directory = executable.substr(0, slash == 2 ? 3 : slash);
     }
-    options.offline = true;
+    // Explicit per-run opt-in only. Headless/nativeRun and all callers that
+    // do not pass the interactive setting retain the disconnected cable.
+    options.offline = !(interactive && network_enabled);
+    options.net_listen = "127.0.0.1";
     options.microphone = false;
     options.quiet = true;
     options.printer = output + "/print";
@@ -233,6 +236,9 @@ static int Run(const char *drive_c, const char *guest_exe, const char *output_di
     SetStatus(std::string("Loading Windows runtime data; CPU: ")+cpu_name+"; renderer: " + (gpu ? gpu->Name() : "software 2D"));
     struct FlushRegistry { ~FlushRegistry() { Registry::Flush(); } } flush_registry;
     LinuxHost::Session session(static_cast<int>(argv.size()), argv.data(), options);
+    session.network.RestrictListenersToLoopback();
+    __android_log_print(ANDROID_LOG_INFO,"Neo98Network","Guest IPv4 TCP/UDP %s; TCP listeners loopback only",
+                        options.offline?"offline":"enabled");
     if (!session.Start())
     {
         if (session.app) loaded_root = root;
@@ -382,7 +388,7 @@ static int Run(const char *drive_c, const char *guest_exe, const char *output_di
 }
 extern "C" int neo98_android_run(const char *drive_c, const char *guest_exe, const char *output_dir)
 {
-    return Run(drive_c, guest_exe, output_dir, false);
+    return Run(drive_c, guest_exe, output_dir, false, 0, 0, nullptr, false);
 }
 extern "C" int neo98_android_cpu_smoke()
 {
@@ -430,11 +436,11 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_neo98_android_NativeBridge_nativeS
 }
 
 extern "C" JNIEXPORT jint JNICALL Java_org_neo98_android_NativeBridge_nativeRunInteractive(
-    JNIEnv *env, jobject, jstring drive, jstring exe, jstring output, jint desktop_width, jint desktop_height, jstring shared)
+    JNIEnv *env, jobject, jstring drive, jstring exe, jstring output, jint desktop_width, jint desktop_height, jstring shared, jboolean networkEnabled)
 {
     JavaString a(env, drive), b(env, exe), c(env, output);
     JavaString d(env, shared);
-    return Run(a.text, b.text, c.text, true, desktop_width, desktop_height, d.text);
+    return Run(a.text, b.text, c.text, true, desktop_width, desktop_height, d.text, networkEnabled==JNI_TRUE);
 }
 extern "C" JNIEXPORT void JNICALL Java_org_neo98_android_NativeBridge_nativeSetRefreshRate(
     JNIEnv *, jclass, jfloat hz)
