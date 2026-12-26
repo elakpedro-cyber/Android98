@@ -34,3 +34,9 @@ The final APK is written to build/android-apk/Neo98-arm64.apk by default.
 The pure Java test classes in android/tests cover ZIP import and touch/key mapping. They require no Android device, no Windows installation and no licensed guest files; they are not guest execution tests.
 
 
+
+## 0.3.8 private beta
+- Home screen separates Windows setup, games/applications and expandable diagnostics; Windows setup stays open on first launch and collapses once a desktop is installed.
+- New Neo98 launcher icon and explicit version. CPU choices, Vulkan rendering and input profiles remain unchanged from 0.3.7.
+- Fresh Android installation tested with a separate application ID on the physical phone: native library loaded, embedded QEMU BIOS and toolkit preflight passed. No Windows image or key is bundled.
+- All seven JVM regression suites passed (89 assertions plus toolkit asset extraction and required-file checks). APK signature and 16 KiB package alignment verified.

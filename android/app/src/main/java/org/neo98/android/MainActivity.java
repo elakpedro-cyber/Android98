@@ -46,7 +46,9 @@ public final class MainActivity extends Activity {
     private Button cpuButton, profileButton;
     private boolean fexAvailable,cpuFex;
     private EditText guestText;
-    private LinearLayout controls, homeUi, homeContent;
+    private LinearLayout controls, homeUi, homeContent, setupSection, gameSection, diagnosticsSection;
+    private Button setupToggle, diagnosticsToggle;
+    private boolean setupExpanded=true, diagnosticsExpanded=false, driveReadyBefore=false;
     private ScrollView scroll;
     private Button touchModeButton, fullscreenMenu;
     private FrameLayout desktopStage;
@@ -79,6 +81,33 @@ public final class MainActivity extends Activity {
     private Button button(String text, View.OnClickListener listener) {
         Button b = new Button(this); b.setText(text); b.setAllCaps(false); b.setOnClickListener(listener); return b;
     }
+    private LinearLayout section(LinearLayout parent) {
+        LinearLayout group=new LinearLayout(this);
+        group.setOrientation(LinearLayout.VERTICAL);
+        group.setPadding(dp(12),dp(10),dp(12),dp(10));
+        android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
+        bg.setColor(0xfffaf9f6); bg.setCornerRadius(dp(10)); bg.setStroke(dp(1),0xffd5d3ce);
+        group.setBackground(bg);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
+        lp.bottomMargin=dp(12); parent.addView(group,lp);
+        return group;
+    }
+    private void heading(LinearLayout parent,String text) {
+        TextView t=label(text,19); t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        t.setPadding(0,0,0,dp(6)); parent.addView(t);
+    }
+    private void updateSections() {
+        boolean ready=desktopExecutable()!=null;
+        if(ready!=driveReadyBefore) { setupExpanded=!ready; driveReadyBefore=ready; }
+        if(!ready || installing)setupExpanded=true;
+        setupSection.setVisibility(setupExpanded?View.VISIBLE:View.GONE);
+        setupToggle.setText(setupExpanded?"Hide Windows setup":"Windows setup / import");
+        setupToggle.setEnabled(ready&&!busy);
+        gameSection.setVisibility(ready?View.VISIBLE:View.GONE);
+        desktopButton.setVisibility(ready?View.VISIBLE:View.GONE);
+        diagnosticsSection.setVisibility(diagnosticsExpanded?View.VISIBLE:View.GONE);
+        diagnosticsToggle.setText(diagnosticsExpanded?"Hide diagnostics":"Advanced / diagnostics");
+    }
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         drive = new File(getFilesDir(), "drive_c");
@@ -102,31 +131,33 @@ public final class MainActivity extends Activity {
             }
             return insets;
         });
-        TextView title = label("Neo98  /  Android ARM64", 25); title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        TextView title = label("Neo98", 30); title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         ui.addView(title);
+        TextView subtitle=label("Android ARM64 / 0.3.8 beta",14);
+        subtitle.setTextColor(0xff616a70); subtitle.setPadding(0,0,0,dp(15));
+        ui.addView(subtitle);
+        LinearLayout runtime=section(ui);
+        heading(runtime,"Windows 98");
         desktopButton=button("Start Windows 98",v->launchDesktop());
         desktopButton.setTextSize(19);
-        ui.addView(desktopButton,new LinearLayout.LayoutParams(-1,dp(60)));
+        runtime.addView(desktopButton,new LinearLayout.LayoutParams(-1,dp(60)));
         cpuButton=button(cpuLabel(),v->chooseCpu());
         cpuButton.setVisibility(fexAvailable?View.VISIBLE:View.GONE);
-        ui.addView(cpuButton);
-        gameImportButton=button("Import game EXE / ZIP",v->pickGame());
-        ui.addView(gameImportButton);
+        runtime.addView(cpuButton);
+
         TextView intro = label("Install Windows 98 SE from your own setup ISO, or import an existing Neo98 drive. No operating system or licence is bundled. Installation files remain in private app storage.", 15);
-        intro.setPadding(0,dp(12),0,dp(16)); ui.addView(intro);
-        status = label("Checking native runtime…",14); ui.addView(status);
-        detail = label("",13); detail.setTextIsSelectable(true); detail.setPadding(0,dp(8),0,dp(14)); ui.addView(detail);
-        smokeButton=button("Test x86 runtime",v->cpuSmoke()); ui.addView(smokeButton);
-        gpuSmokeButton=button("Test Vulkan GPU",v->gpuSmoke()); ui.addView(gpuSmokeButton);
-        d3dProbeButton=button("Test Direct3D 6 hardware",v->runDirect3DTest()); ui.addView(d3dProbeButton);
-        graphicsProbeButton=button("Graphics tests: DirectDraw / D3D / OpenGL",v->chooseGraphicsProbe());
-        ui.addView(graphicsProbeButton);
+        intro.setPadding(0,dp(12),0,dp(16)); runtime.addView(intro);
+        status = label("Checking native runtime…",14); runtime.addView(status);
+        detail = label("",13); detail.setTextIsSelectable(true); detail.setPadding(0,dp(8),0,dp(14)); runtime.addView(detail);
+        setupToggle=button("Windows setup / import",v->{setupExpanded=!setupExpanded;updateSections();});
+        ui.addView(setupToggle);
+        setupSection=section(ui);
         TextView installTitle=label("Windows 98 SE setup",19);
         installTitle.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
         installTitle.setPadding(0,dp(12),0,dp(6));
-        ui.addView(installTitle);
-        isoButton=button("1   Choose Windows 98 SE ISO",v->pickIso()); ui.addView(isoButton);
-        isoLabel=label("No ISO selected.",13); ui.addView(isoLabel);
+        setupSection.addView(installTitle);
+        isoButton=button("1   Choose Windows 98 SE ISO",v->pickIso()); setupSection.addView(isoButton);
+        isoLabel=label("No ISO selected.",13); setupSection.addView(isoLabel);
         productKey=new EditText(this);
         productKey.setHint("XXXXX-XXXXX-XXXXX-XXXXX-XXXXX");
         productKey.setSingleLine(true);
@@ -135,26 +166,40 @@ public final class MainActivity extends Activity {
         productKey.setSaveEnabled(false);
         productKey.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         productKey.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(40)});
-        ui.addView(productKey);
-        installButton=button("2   Install Windows 98",v->startInstall()); ui.addView(installButton);
-        cancelInstallButton=button("Cancel installation",v->cancelInstall()); ui.addView(cancelInstallButton);
-        installProgress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal); installProgress.setIndeterminate(true); ui.addView(installProgress);
+        setupSection.addView(productKey);
+        installButton=button("2   Install Windows 98",v->startInstall()); setupSection.addView(installButton);
+        cancelInstallButton=button("Cancel installation",v->cancelInstall()); setupSection.addView(cancelInstallButton);
+        installProgress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal); installProgress.setIndeterminate(true); setupSection.addView(installProgress);
         setupHelp=label(NativeBridge.installerAvailable() ?
             "Use your own compatible Windows 98 SE ISO and genuine product key. The key is not saved by Neo98's Android UI." :
             "Direct ISO setup is not available in this native build. An existing prepared Neo98 drive ZIP can still be imported below.",13);
-        setupHelp.setPadding(0,dp(6),0,dp(12)); ui.addView(setupHelp);
-        importButton = button("Advanced: import prepared Neo98 ZIP", v -> pickZip()); ui.addView(importButton);
+        setupHelp.setPadding(0,dp(6),0,dp(12)); setupSection.addView(setupHelp);
+        importButton = button("Advanced: import prepared Neo98 ZIP", v -> pickZip()); setupSection.addView(importButton);
         TextView help = label("ZIP contents: a drive C tree prepared by Neo98, including its .neo98-index and WINDOWS directories. The previous drive is kept until import succeeds.",13);
-        help.setPadding(0,dp(6),0,dp(14)); ui.addView(help);
-        chooseButton = button("2   Select guest EXE",v -> chooseExecutable()); ui.addView(chooseButton);
-        selection = label("",14); selection.setPadding(0,dp(6),0,dp(12)); ui.addView(selection);
+        help.setPadding(0,dp(6),0,dp(14)); setupSection.addView(help);
+        gameSection=section(ui);
+        heading(gameSection,"Games & applications");
+        gameImportButton=button("Import game EXE / ZIP",v->pickGame());
+        gameSection.addView(gameImportButton);
+        chooseButton = button("Select guest EXE",v -> chooseExecutable()); gameSection.addView(chooseButton);
+        selection = label("",14); selection.setPadding(0,dp(6),0,dp(12)); gameSection.addView(selection);
         profileButton=button("Input profile: select an EXE",v->chooseInputProfile(false));
-        ui.addView(profileButton);
-        launchButton = button("3   Run guest EXE",v -> launch()); ui.addView(launchButton);
+        gameSection.addView(profileButton);
+        launchButton = button("Run guest EXE",v -> launch()); gameSection.addView(launchButton);
         fullscreenLaunchButton=button("Run guest EXE fullscreen",v->launchExecutable(selected,true));
-        ui.addView(fullscreenLaunchButton);
+        gameSection.addView(fullscreenLaunchButton);
         TextView hint = label("Experimental guest runtime. Rendering and input are limited to supported guest programs. Desktop: tap for LMB, touch with a second finger for RMB at the first contact, drag to move windows. Each game can use direct touch or its own overlay controls. Switch Touch: Scroll to scroll the page. No audio or full hardware emulation is promised.",13);
-        hint.setPadding(0,dp(6),0,dp(14)); ui.addView(hint);
+        hint.setPadding(0,dp(6),0,dp(14)); gameSection.addView(hint);
+        diagnosticsToggle=button("Advanced / diagnostics",v->{diagnosticsExpanded=!diagnosticsExpanded;updateSections();});
+        ui.addView(diagnosticsToggle);
+        diagnosticsSection=section(ui);
+        smokeButton=button("Test x86 runtime",v->cpuSmoke()); diagnosticsSection.addView(smokeButton);
+        gpuSmokeButton=button("Test Vulkan GPU",v->gpuSmoke()); diagnosticsSection.addView(gpuSmokeButton);
+        d3dProbeButton=button("Test Direct3D 6 hardware",v->runDirect3DTest()); diagnosticsSection.addView(d3dProbeButton);
+        graphicsProbeButton=button("Graphics tests: DirectDraw / D3D / OpenGL",v->chooseGraphicsProbe());
+        diagnosticsSection.addView(graphicsProbeButton);
+        TextView about=label("Experimental runtime. Original Neo98 project: horvath456/neo98. Windows and games are not included. No root required.",12);
+        about.setPadding(0,dp(6),0,dp(8)); diagnosticsSection.addView(about);
         preview = new ImageView(this); preview.setAdjustViewBounds(true); preview.setScaleType(ImageView.ScaleType.FIT_CENTER);
         preview.setBackgroundColor(0xff141414); preview.setVisibility(View.GONE);
         ui.addView(preview,new LinearLayout.LayoutParams(-1,-2));
@@ -285,6 +330,7 @@ public final class MainActivity extends Activity {
 
     private void refresh() {
         updateScreenFlag();
+        updateSections();
         if(cpuButton!=null)cpuButton.setEnabled(!busy && fexAvailable);
         importButton.setEnabled(!busy); gameImportButton.setEnabled(!busy && desktopExecutable()!=null);
         isoButton.setEnabled(!busy);
