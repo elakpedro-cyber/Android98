@@ -40,11 +40,16 @@ public final class MainActivity extends Activity {
     private String selected;
     private List<String> executables = Collections.emptyList();
     private TextView status, detail, selection;
-    private Button importButton, chooseButton, launchButton, stopButton, mouseButton, smokeButton;
+    private Button importButton, chooseButton, launchButton, desktopButton, stopButton, mouseButton, smokeButton;
     private ImageView preview;
     private boolean busy, running;
     private EditText guestText;
-    private LinearLayout controls; private ScrollView scroll; private Button touchModeButton; private boolean scrollMode;
+    private LinearLayout controls, homeUi, homeContent;
+    private ScrollView scroll;
+    private Button touchModeButton, fullscreenMenu;
+    private FrameLayout desktopStage;
+    private boolean scrollMode, fullscreenDesktop;
+    private int savedOrientation;
     private int mouseMode=1, pointerButtons=0, frameWidth=0, frameHeight=0;
     private long frameStamp=0;
     private final android.os.Handler frameHandler=new android.os.Handler(android.os.Looper.getMainLooper());
@@ -75,7 +80,7 @@ public final class MainActivity extends Activity {
         scroll = new ScrollView(this);
         LinearLayout ui = new LinearLayout(this); ui.setOrientation(LinearLayout.VERTICAL); ui.setPadding(dp(22),dp(28),dp(22),dp(28));
         ui.setBackgroundColor(0xfff1f0ed);
-        scroll.addView(ui); root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1)); setContentView(root);
+        homeUi=root; homeContent=ui; scroll.addView(ui); root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1)); setContentView(root);
         root.setOnApplyWindowInsetsListener((view, insets) -> {
             if (android.os.Build.VERSION.SDK_INT >= 30) {
                 android.graphics.Insets bars = insets.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout());
@@ -85,6 +90,9 @@ public final class MainActivity extends Activity {
         });
         TextView title = label("Neo98  /  Android ARM64", 25); title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         ui.addView(title);
+        desktopButton=button("Start Windows 98",v->launchDesktop());
+        desktopButton.setTextSize(19);
+        ui.addView(desktopButton,new LinearLayout.LayoutParams(-1,dp(60)));
         TextView intro = label("Install Windows 98 SE from your own setup ISO, or import an existing Neo98 drive. No operating system or licence is bundled. Installation files remain in private app storage.", 15);
         intro.setPadding(0,dp(12),0,dp(16)); ui.addView(intro);
         status = label("Checking native runtime…",14); ui.addView(status);
@@ -171,18 +179,18 @@ public final class MainActivity extends Activity {
     }
 
     private void updateScreenFlag() {
-        if(visible && (installing || preflighting)) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if(visible && (installing || preflighting || running)) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
     @Override protected void onResume() {
-        super.onResume(); visible=true; updateScreenFlag();
+        super.onResume(); visible=true; updateScreenFlag(); if(fullscreenDesktop) immersive(true);
     }
     @Override protected void onPause() {
         visible=false; updateScreenFlag(); super.onPause();
     }
 
     @Override public void onBackPressed() {
-        if (busy) { Toast.makeText(this,"Wait for the current operation to finish.", Toast.LENGTH_SHORT).show(); return; }
+        if(fullscreenDesktop && running) { toggleDesktopControls(); return; } if (busy) { Toast.makeText(this,"Wait for the current operation to finish.", Toast.LENGTH_SHORT).show(); return; }
         super.onBackPressed();
     }
 
@@ -257,8 +265,9 @@ public final class MainActivity extends Activity {
         cancelInstallButton.setVisibility(installing?View.VISIBLE:View.GONE);
         installProgress.setVisibility(installing?View.VISIBLE:View.GONE);
         smokeButton.setEnabled(!busy && NativeBridge.available());
-        controls.setVisibility(running?View.VISIBLE:View.GONE);
+        if(!fullscreenDesktop) controls.setVisibility(running?View.VISIBLE:View.GONE);
         chooseButton.setEnabled(!busy && !executables.isEmpty());
+        desktopButton.setEnabled(!busy && NativeBridge.available() && desktopExecutable()!=null);
         boolean valid = selected != null && executables.contains(selected);
         launchButton.setEnabled(!busy && valid && NativeBridge.available());
         if (valid) selection.setText("C:\\" + selected.replace('/','\\'));
@@ -471,7 +480,7 @@ public final class MainActivity extends Activity {
             if(frame==null) return;
             boolean firstFrame=frameWidth==0; frameWidth=frame.getWidth(); frameHeight=frame.getHeight();
             frameStamp=png.lastModified();
-            preview.setImageBitmap(frame); preview.setVisibility(View.VISIBLE); if(firstFrame) scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
+            preview.setImageBitmap(frame); preview.setVisibility(View.VISIBLE); if(firstFrame && !fullscreenDesktop) scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
         } catch(RuntimeException ignored) {}
     }
 
@@ -492,11 +501,83 @@ public final class MainActivity extends Activity {
         return true;
     }
 
-    private void launch() {
-        if (!NativeBridge.available() || selected == null || busy) return;
-        final String exe=selected;
+    // Upstream LinuxHost::Session starts the original EXPLORER.EXE as the
+    // shell when no command-line arguments are supplied. It is not a VM boot.
+    private String desktopExecutable() {
+        for(String path:executables)
+            if("WINDOWS/EXPLORER.EXE".equalsIgnoreCase(path)) return path;
+        return null;
+    }
+
+    private void launchDesktop() {
+        String exe=desktopExecutable();
+        if(!busy && exe!=null) launchExecutable(exe,true);
+    }
+
+    private void launch() { launchExecutable(selected,false); }
+
+    private void immersive(boolean enabled) {
+        if(android.os.Build.VERSION.SDK_INT>=30) {
+            android.view.WindowInsetsController controller=getWindow().getInsetsController();
+            if(controller!=null) {
+                controller.setSystemBarsBehavior(android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                if(enabled) controller.hide(android.view.WindowInsets.Type.systemBars());
+                else controller.show(android.view.WindowInsets.Type.systemBars());
+            }
+        } else getWindow().getDecorView().setSystemUiVisibility(enabled ?
+            View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY : 0);
+    }
+
+    private void toggleDesktopControls() {
+        if(!fullscreenDesktop) return;
+        boolean show=controls.getVisibility()!=View.VISIBLE;
+        controls.setVisibility(show?View.VISIBLE:View.GONE);
+        fullscreenMenu.setText(show?"Hide":"Menu");
+        if(!show) {
+            android.view.inputmethod.InputMethodManager keyboard=(android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);
+            if(keyboard!=null) keyboard.hideSoftInputFromWindow(guestText.getWindowToken(),0);
+            guestText.clearFocus(); immersive(true);
+        }
+    }
+
+    private void enterDesktopFullscreen() {
+        fullscreenDesktop=true;
+        savedOrientation=getRequestedOrientation();
+        desktopStage=new FrameLayout(this); desktopStage.setBackgroundColor(Color.BLACK);
+        homeContent.removeView(preview); homeUi.removeView(controls);
+        desktopStage.addView(preview,new FrameLayout.LayoutParams(-1,-1));
+        preview.setVisibility(View.VISIBLE);
+        desktopStage.addView(controls,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
+        controls.setVisibility(View.GONE); touchModeButton.setVisibility(View.GONE);
+        fullscreenMenu=button("Menu",v->toggleDesktopControls());
+        fullscreenMenu.setTextSize(11);
+        FrameLayout.LayoutParams menuParams=new FrameLayout.LayoutParams(dp(64),dp(42),Gravity.TOP|Gravity.RIGHT);
+        menuParams.setMargins(dp(8),dp(8),dp(8),dp(8));
+        desktopStage.addView(fullscreenMenu,menuParams);
+        setContentView(desktopStage);
+        setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+        immersive(true);
+    }
+
+    private void leaveDesktopFullscreen() {
+        if(!fullscreenDesktop) return;
+        fullscreenDesktop=false;
+        desktopStage.removeView(preview); desktopStage.removeView(controls);
+        homeContent.addView(preview,new LinearLayout.LayoutParams(-1,-2));
+        homeUi.addView(controls,new LinearLayout.LayoutParams(-1,-2));
+        preview.setVisibility(View.GONE); preview.setImageDrawable(null);
+        touchModeButton.setVisibility(View.VISIBLE);
+        controls.setVisibility(View.GONE);
+        setContentView(homeUi); immersive(false);
+        setRequestedOrientation(savedOrientation); scroll.post(()->scroll.fullScroll(View.FOCUS_UP));
+        desktopStage=null; fullscreenMenu=null;
+    }
+
+    private void launchExecutable(String exe, boolean desktop) {
+        if (!NativeBridge.available() || exe == null || busy || !executables.contains(exe)) return;
+
         busy=true; running=true; frameStamp=new File(output,"frame.png").lastModified(); frameWidth=frameHeight=0; pointerButtons=0; scrollMode=false; touchModeButton.setText("Touch: Mouse"); stopButton.setEnabled(true); refresh(); preview.setVisibility(View.GONE); preview.setImageDrawable(null);
-        frameHandler.postDelayed(pollFrame,300);
+        if(desktop) enterDesktopFullscreen(); frameHandler.postDelayed(pollFrame,300);
         detail.setText("Running C:\\"+exe.replace('/','\\')+" …");
         worker.execute(() -> {
             String message;
@@ -522,7 +603,7 @@ public final class MainActivity extends Activity {
             final String m=message; final Bitmap b=frame;
             runOnUiThread(()->{
                 detail.setText(m); if (b!=null) { preview.setImageBitmap(b); preview.setVisibility(View.VISIBLE); }
-                running=false; frameHandler.removeCallbacks(pollFrame); busy=false; refresh();
+                running=false; frameHandler.removeCallbacks(pollFrame); busy=false; leaveDesktopFullscreen(); refresh();
             });
         });
     }
