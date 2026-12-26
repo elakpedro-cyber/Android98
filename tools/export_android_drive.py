@@ -51,7 +51,7 @@ def export(root: Path, output: Path):
         raise FileExistsError("Unfinished export exists; preserve it for inspection")
     try:
         with zipfile.ZipFile(temporary, "x", compression=zipfile.ZIP_DEFLATED,
-                             compresslevel=3, allowZip64=True) as archive:
+                             compresslevel=3, allowZip64=True, strict_timestamps=False) as archive:
             for path in files.values():
                 archive.write(path, path.relative_to(root).as_posix())
             archive.write(journal, "drive_c.registry")
