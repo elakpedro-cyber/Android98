@@ -29,6 +29,7 @@ final class NativeBridge {
     static native int nativeRunInteractive(String driveC, String guestExe, String outputDir);
     static native void nativeStop();
     static native void nativePointer(int x, int y, int buttons);
+    static native void nativeRelativePointer(int dx, int dy, int buttons);
     static native void nativeKey(int vk, int character, boolean down);
     static native int nativeRun(String driveC, String guestExe, String outputDir);
 }

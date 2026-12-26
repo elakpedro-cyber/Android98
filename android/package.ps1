@@ -97,7 +97,7 @@ try {
         [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($z,(Resolve-Path -LiteralPath $GraphicsProbeAsset).Path,'assets/D3D6HAL.EXE',[IO.Compression.CompressionLevel]::Optimal) | Out-Null
     }
     if ($GraphicsProbesDir) {
-        foreach ($name in @('DDRAWVID.EXE','D3D5HAL.EXE','D3D7HAL.EXE','D3D8HAL.EXE','D3D9HAL.EXE','GL11ICD.EXE','GDIHAL.EXE')) {
+        foreach ($name in @('DDRAWVID.EXE','D3D5HAL.EXE','D3D7HAL.EXE','D3D8HAL.EXE','D3D9HAL.EXE','GL11ICD.EXE','GDIHAL.EXE','INPUTPAD.EXE')) {
             $probe=Join-Path $GraphicsProbesDir $name
             if(!(Test-Path -LiteralPath $probe -PathType Leaf)){throw "Required probe missing: $name"}
             [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($z,(Resolve-Path -LiteralPath $probe).Path,('assets/probes/'+$name),[IO.Compression.CompressionLevel]::Optimal) | Out-Null

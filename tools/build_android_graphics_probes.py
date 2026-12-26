@@ -12,6 +12,7 @@ import argparse, hashlib, json, subprocess, re
 ROOT=Path(__file__).resolve().parents[1]
 OUT=ROOT/'build/android-graphics-tests'
 FIXTURES=[
+    ('INPUTPAD.EXE','android_input_probe.c',[],False,[]),
     ('GDIHAL.EXE','android_gdi_probe.c',[],False,[]),
     ('DDRAWVID.EXE','android_ddraw_d3d5_probe.c',[],False,['ddraw','dxguid']),
     ('D3D5HAL.EXE','android_ddraw_d3d5_probe.c',['TEST_D3D5'],False,['ddraw','dxguid']),

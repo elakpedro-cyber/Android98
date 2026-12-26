@@ -20,7 +20,7 @@
 namespace {
 std::mutex run_mutex, status_mutex, input_mutex;
 std::atomic<bool> interactive_active{false}, stop_requested{false};
-struct InputEvent { enum Kind {Pointer, Key} kind; int a, b, c; };
+struct InputEvent { enum Kind {Pointer, Relative, Key} kind; int a, b, c; };
 std::deque<InputEvent> input_queue;
 struct InteractiveGuard {
     explicit InteractiveGuard(bool active) {
@@ -40,7 +40,12 @@ void Queue(InputEvent event)
     if (event.kind == InputEvent::Pointer && !input_queue.empty() &&
         input_queue.back().kind == InputEvent::Pointer && input_queue.back().c == event.c)
         input_queue.back() = event;
-    else if (input_queue.size() < 1024)
+    else if(event.kind==InputEvent::Relative && !input_queue.empty() &&
+            input_queue.back().kind==InputEvent::Relative && input_queue.back().c==event.c){
+        auto &last=input_queue.back();
+        last.a=std::clamp(last.a+event.a,-32768,32767);
+        last.b=std::clamp(last.b+event.b,-32768,32767);
+    } else if (input_queue.size() < 1024)
         input_queue.push_back(event);
 }
 void DrainInput(X86::Application &app)
@@ -53,7 +58,17 @@ void DrainInput(X86::Application &app)
             int width, height; User::PixelsSize(width, height);
             if (width > 0 && height > 0)
                 app.MouseButtons(std::clamp(event.a, 0, width - 1), std::clamp(event.b, 0, height - 1), event.c & 7);
-        } else app.RawKey(static_cast<unsigned>(event.a), static_cast<unsigned>(event.b), event.c != 0);
+        } else if(event.kind==InputEvent::Relative){
+            int width,height;User::PixelsSize(width,height);
+            Gdi::POINT at{};User::CursorPosition(&at);
+            Gdi::POINT motion{event.a,event.b};
+            if(width>0&&height>0)app.MouseButtons(std::clamp(int(at.x)+event.a,0,width-1),
+                std::clamp(int(at.y)+event.b,0,height-1),event.c&7,&motion);
+        } else {
+            const unsigned key=static_cast<unsigned>(event.a);
+            const bool extended=(key>=0x21&&key<=0x28)||key==0x2d||key==0x2e||key==0xa3||key==0xa5;
+            app.RawKey(key,static_cast<unsigned>(event.b),event.c!=0,0,extended);
+        }
     }
 }
 std::string status = "Neo98 Android ARM64 / Unicorn (ready)";
@@ -250,6 +265,11 @@ extern "C" JNIEXPORT void JNICALL Java_org_neo98_android_NativeBridge_nativePoin
     JNIEnv *, jobject, jint x, jint y, jint buttons)
 {
     Queue({InputEvent::Pointer, x, y, buttons});
+}
+extern "C" JNIEXPORT void JNICALL Java_org_neo98_android_NativeBridge_nativeRelativePointer(
+    JNIEnv *, jobject, jint dx, jint dy, jint buttons)
+{
+    Queue({InputEvent::Relative,std::clamp(dx,-32768,32767),std::clamp(dy,-32768,32767),buttons&7});
 }
 extern "C" JNIEXPORT void JNICALL Java_org_neo98_android_NativeBridge_nativeKey(
     JNIEnv *, jobject, jint vk, jint character, jboolean down)

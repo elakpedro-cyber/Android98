@@ -43,7 +43,7 @@ public final class MainActivity extends Activity {
     private Button importButton, gameImportButton, chooseButton, launchButton, fullscreenLaunchButton, desktopButton, stopButton, mouseButton, smokeButton, gpuSmokeButton, d3dProbeButton, graphicsProbeButton;
     private ImageView preview;
     private boolean busy, running;
-    private Button cpuButton;
+    private Button cpuButton, profileButton;
     private boolean fexAvailable,cpuFex;
     private EditText guestText;
     private LinearLayout controls, homeUi, homeContent;
@@ -52,7 +52,14 @@ public final class MainActivity extends Activity {
     private FrameLayout desktopStage;
     private boolean scrollMode, fullscreenDesktop;
     private int savedOrientation;
-    private int mouseMode=1, pointerButtons=0, frameWidth=0, frameHeight=0;
+    private int overlayMouseButtons=0, frameWidth=0, frameHeight=0;
+    private InputProfile runProfile=InputProfile.DESKTOP;
+    private String activeExe;
+    private GameControlOverlay gameOverlay;
+    private final TouchMouse touchMouse=new TouchMouse((x,y,buttons)->{
+        if(running)try{NativeBridge.nativePointer(x,y,buttons);}catch(Throwable ignored){}
+    });
+    private final RelativeTouch relativeTouch=new RelativeTouch((dx,dy)->sendRelative(dx,dy,overlayMouseButtons));
     private long frameStamp=0; private Bitmap liveFrame; private int[] livePixels;
     private final android.os.Handler frameHandler=new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable pollFrame=new Runnable() {
@@ -141,15 +148,18 @@ public final class MainActivity extends Activity {
         help.setPadding(0,dp(6),0,dp(14)); ui.addView(help);
         chooseButton = button("2   Select guest EXE",v -> chooseExecutable()); ui.addView(chooseButton);
         selection = label("",14); selection.setPadding(0,dp(6),0,dp(12)); ui.addView(selection);
+        profileButton=button("Input profile: select an EXE",v->chooseInputProfile(false));
+        ui.addView(profileButton);
         launchButton = button("3   Run guest EXE",v -> launch()); ui.addView(launchButton);
         fullscreenLaunchButton=button("Run guest EXE fullscreen",v->launchExecutable(selected,true));
         ui.addView(fullscreenLaunchButton);
-        TextView hint = label("Experimental guest runtime. Rendering and input are limited to supported guest programs. Touch the frame to click or drag. Switch Touch: Scroll to scroll the page; controls stay pinned below. No audio or full hardware emulation is promised.",13);
+        TextView hint = label("Experimental guest runtime. Rendering and input are limited to supported guest programs. Desktop: tap for LMB, touch with a second finger for RMB at the first contact, drag to move windows. Each game can use direct touch or its own overlay controls. Switch Touch: Scroll to scroll the page. No audio or full hardware emulation is promised.",13);
         hint.setPadding(0,dp(6),0,dp(14)); ui.addView(hint);
         preview = new ImageView(this); preview.setAdjustViewBounds(true); preview.setScaleType(ImageView.ScaleType.FIT_CENTER);
         preview.setBackgroundColor(0xff141414); preview.setVisibility(View.GONE);
         ui.addView(preview,new LinearLayout.LayoutParams(-1,-2));
         preview.setOnTouchListener((view,event)->onGuestPointer(event));
+        preview.setOnGenericMotionListener((view,event)->onPhysicalMouse(event));
         controls=new LinearLayout(this); controls.setOrientation(LinearLayout.VERTICAL); controls.setVisibility(View.GONE);
         root.addView(controls,new LinearLayout.LayoutParams(-1,-2)); controls.setBackgroundColor(0xffe9e8e4); controls.setPadding(dp(8),0,dp(8),dp(4));
         LinearLayout row=new LinearLayout(this);
@@ -157,12 +167,10 @@ public final class MainActivity extends Activity {
             try { NativeBridge.nativeStop(); detail.setText("Stopping guest…"); }
             catch (Throwable e) { detail.setText("Stop failed: "+e); }
         });
-        mouseButton=button("Mouse: Left",v->{
-            mouseMode=mouseMode==1?2:1; mouseButton.setText(mouseMode==1?"Mouse: Left":"Mouse: Right");
-        });
+        mouseButton=button("Controls: Desktop gestures",v->chooseInputProfile(true));
         touchModeButton=button("Touch: Mouse",v->{
             scrollMode=!scrollMode;
-            pointerButtons=0;
+            releaseInputs();
             preview.getParent().requestDisallowInterceptTouchEvent(false);
             touchModeButton.setText(scrollMode?"Touch: Scroll":"Touch: Mouse");
         });
@@ -204,7 +212,7 @@ public final class MainActivity extends Activity {
         super.onResume(); visible=true; updateScreenFlag(); if(fullscreenDesktop) immersive(true);
     }
     @Override protected void onPause() {
-        visible=false; updateScreenFlag(); super.onPause();
+        releaseInputs(); visible=false; updateScreenFlag(); super.onPause();
     }
 
     @Override public void onBackPressed() {
@@ -216,6 +224,7 @@ public final class MainActivity extends Activity {
         frameHandler.removeCallbacks(pollInstall);
         if (installing) cancelInstall();
         frameHandler.removeCallbacks(pollFrame);
+        releaseInputs();
         if (running) { try { NativeBridge.nativeStop(); } catch(Throwable ignored) {} }
         super.onDestroy();
         worker.shutdown();
@@ -290,6 +299,9 @@ public final class MainActivity extends Activity {
         chooseButton.setEnabled(!busy && !executables.isEmpty());
         desktopButton.setEnabled(!busy && NativeBridge.available() && desktopExecutable()!=null);
         boolean valid = selected != null && executables.contains(selected);
+        profileButton.setEnabled(!busy && valid);
+        profileButton.setText(valid?"Input profile: "+profileFor(selected).label:"Input profile: select an EXE");
+        mouseButton.setText("Controls: "+runProfile.label);
         launchButton.setEnabled(!busy && valid && NativeBridge.available()); fullscreenLaunchButton.setEnabled(!busy && valid && NativeBridge.available());
         if (valid) selection.setText("C:\\" + selected.replace('/','\\'));
         else selection.setText(GuestImport.isPreparedTree(drive) ? executables.size()+" EXE files found" : "No prepared Windows drive installed");
@@ -347,10 +359,10 @@ public final class MainActivity extends Activity {
 
     private void chooseGraphicsProbe() {
         if(busy || desktopExecutable()==null) return;
-        final String[] labels={"DirectDraw (video memory)","Direct3D 5 HAL","Direct3D 6 HAL","Direct3D 7 HAL (DX7+)","Direct3D 8 HAL (DX8+)","Direct3D 9 HAL (DX9+)","OpenGL 1.1 ICD","GDI acceleration (pattern ROP3)"};
-        final String[] probes={"DDRAWVID.EXE","D3D5HAL.EXE","D3D6HAL.EXE","D3D7HAL.EXE","D3D8HAL.EXE","D3D9HAL.EXE","GL11ICD.EXE","GDIHAL.EXE"};
+        final String[] labels={"DirectDraw (video memory)","Direct3D 5 HAL","Direct3D 6 HAL","Direct3D 7 HAL (DX7+)","Direct3D 8 HAL (DX8+)","Direct3D 9 HAL (DX9+)","OpenGL 1.1 ICD","GDI acceleration (pattern ROP3)","Test game controls (WASD)"};
+        final String[] probes={"DDRAWVID.EXE","D3D5HAL.EXE","D3D6HAL.EXE","D3D7HAL.EXE","D3D8HAL.EXE","D3D9HAL.EXE","GL11ICD.EXE","GDIHAL.EXE","INPUTPAD.EXE"};
         new AlertDialog.Builder(this).setTitle("Guest graphics diagnostics").setItems(labels,(dialog,i)->{
-            if(i==2)runDirect3DTest();else runGraphicsProbe(probes[i],"probes/"+probes[i]);
+            if(i==2)runDirect3DTest();else {if("INPUTPAD.EXE".equals(probes[i]))saveProfile("NEO98GPU/INPUTPAD.EXE",InputProfile.WASD);runGraphicsProbe(probes[i],"probes/"+probes[i]);}
         }).setNegativeButton("Cancel",null).show();
     }
     private void runDirect3DTest() { runGraphicsProbe("D3D6HAL.EXE","D3D6HAL.EXE"); }
@@ -619,20 +631,113 @@ public final class MainActivity extends Activity {
         } catch(RuntimeException | LinkageError ignored) {}
     }
 
-    private boolean onGuestPointer(android.view.MotionEvent e) {
+    private static boolean isExplorer(String exe){
+        return exe!=null && "WINDOWS/EXPLORER.EXE".equalsIgnoreCase(exe);
+    }
+    private InputProfile profileFor(String exe){
+        if(exe==null||isExplorer(exe))return InputProfile.DESKTOP;
+        return InputProfile.parse(getPreferences(MODE_PRIVATE).getString("input_profile:"+exe.toLowerCase(Locale.ROOT),null),InputProfile.DIRECT);
+    }
+    private void saveProfile(String exe,InputProfile p){
+        if(exe!=null&&!isExplorer(exe))
+            getPreferences(MODE_PRIVATE).edit().putString("input_profile:"+exe.toLowerCase(Locale.ROOT),p.name()).apply();
+    }
+    private void chooseInputProfile(boolean active){
+        if(active&&!running || !active&&(busy||selected==null))return;
+        String exe=active?activeExe:selected;
+        final InputProfile[] profiles=InputProfile.values();
+        final String[] labels=new String[profiles.length];
+        for(int i=0;i<profiles.length;i++)labels[i]=profiles[i].label;
+        InputProfile current=active?runProfile:profileFor(exe);
+        new AlertDialog.Builder(this).setTitle("Input profile")
+            .setSingleChoiceItems(labels,current.ordinal(),(dialog,index)->{
+                dialog.dismiss();InputProfile next=profiles[index];saveProfile(exe,next);
+                if(active){
+                    releaseInputs();runProfile=next;mouseButton.setText("Controls: "+next.label);
+                    if(next.overlay()&&!fullscreenDesktop)enterDesktopFullscreen();
+                    else updateGameOverlay();
+                } else refresh();
+            }).setNegativeButton("Cancel",null).show();
+    }
+    private void sendRelative(int dx,int dy,int mask){
+        if(running)try{NativeBridge.nativeRelativePointer(dx,dy,mask);}catch(Throwable ignored){}
+    }
+    private void sendHeldKey(int vk,boolean down){
+        if(!running)return;
+        int ch=vk>=65&&vk<=90?vk+32:vk==32||vk==13||vk==9||vk==27?vk:0;
+        try{NativeBridge.nativeKey(vk,ch,down);}catch(Throwable ignored){}
+    }
+    private void releaseInputs(){
+        touchMouse.cancel();relativeTouch.cancel();
+        if(gameOverlay!=null)gameOverlay.releaseAll();
+        if(overlayMouseButtons!=0){overlayMouseButtons=0;sendRelative(0,0,0);}
+    }
+    private void updateGameOverlay(){
+        if(desktopStage==null)return;
+        if(gameOverlay!=null){gameOverlay.releaseAll();desktopStage.removeView(gameOverlay);gameOverlay=null;}
+        if(!runProfile.overlay())return;
+        gameOverlay=new GameControlOverlay(this,runProfile,new GameControlOverlay.Sink(){
+            public void key(int vk,boolean down){sendHeldKey(vk,down);}
+            public void mouse(int mask,boolean down){
+                if(down)overlayMouseButtons|=mask;else overlayMouseButtons&=~mask;
+                sendRelative(0,0,overlayMouseButtons);
+            }
+        });
+        desktopStage.addView(gameOverlay,1,new FrameLayout.LayoutParams(-1,-1));
+        gameOverlay.setVisibility(controls.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE);
+    }
+    private int[] map(float x,float y){
+        return GuestInput.pointer(x,y,preview.getWidth(),preview.getHeight(),frameWidth,frameHeight);
+    }
+    private boolean onPhysicalMouse(MotionEvent e){
+        if(!running||scrollMode||frameWidth<=0||frameHeight<=0||!e.isFromSource(InputDevice.SOURCE_MOUSE))return false;
+        int[] point=map(e.getX(),e.getY());if(point==null)return false;
+        int b=e.getButtonState(),mask=((b&MotionEvent.BUTTON_PRIMARY)!=0?1:0)|((b&MotionEvent.BUTTON_SECONDARY)!=0?2:0)|((b&MotionEvent.BUTTON_TERTIARY)!=0?4:0);
+        try{NativeBridge.nativePointer(point[0],point[1],mask);}catch(Throwable ignored){}
+        return true;
+    }
+    private boolean onGuestPointer(MotionEvent e) {
         if(!running || scrollMode || frameWidth<=0 || frameHeight<=0) return false;
-        int action=e.getActionMasked();
-        if(action==MotionEvent.ACTION_DOWN) {
+        if(e.isFromSource(InputDevice.SOURCE_MOUSE))return onPhysicalMouse(e);
+        int action=e.getActionMasked(),index=e.getActionIndex();
+        if(action==MotionEvent.ACTION_DOWN){
             preview.getParent().requestDisallowInterceptTouchEvent(true);
-            pointerButtons=mouseMode;
-        } else if(action==MotionEvent.ACTION_UP || action==MotionEvent.ACTION_CANCEL) {
-            pointerButtons=0; preview.getParent().requestDisallowInterceptTouchEvent(false);
-        } else if(action!=MotionEvent.ACTION_MOVE) { return true; }
-        int[] mapped=GuestInput.pointer(e.getX(),e.getY(),preview.getWidth(),preview.getHeight(),frameWidth,frameHeight);
-        if(mapped==null) return true;
-        try { NativeBridge.nativePointer(mapped[0],mapped[1],pointerButtons); }
-        catch(Throwable err) { detail.setText("Guest pointer unavailable: "+err); }
-        if(action==MotionEvent.ACTION_UP) preview.performClick();
+            if(runProfile.overlay())relativeTouch.down(e.getPointerId(index),e.getX(index),e.getY(index));
+            else{
+                int[] point=map(e.getX(index),e.getY(index));
+                if(point!=null)touchMouse.down(e.getPointerId(index),point[0],point[1],e.getX(index),e.getY(index),
+                    ViewConfiguration.get(this).getScaledTouchSlop(),runProfile==InputProfile.DESKTOP);
+            }
+            return true;
+        }
+        if(action==MotionEvent.ACTION_POINTER_DOWN){
+            if(!runProfile.overlay())touchMouse.secondDown();
+            return true;
+        }
+        if(action==MotionEvent.ACTION_MOVE){
+            int id=runProfile.overlay()?relativeTouch.primary():touchMouse.primary();
+            int i=id<0?-1:e.findPointerIndex(id);
+            if(i>=0){
+                if(runProfile.overlay()){
+                    float scale=Math.min((float)preview.getWidth()/frameWidth,(float)preview.getHeight()/frameHeight);
+                    relativeTouch.move(id,e.getX(i),e.getY(i),scale);
+                } else {
+                    int[] point=map(e.getX(i),e.getY(i));
+                    if(point!=null)touchMouse.move(id,point[0],point[1],e.getX(i),e.getY(i));
+                }
+            }
+            return true;
+        }
+        if(action==MotionEvent.ACTION_UP || action==MotionEvent.ACTION_POINTER_UP){
+            int id=e.getPointerId(index);
+            if(runProfile.overlay())relativeTouch.up(id);
+            else {int[] point=map(e.getX(index),e.getY(index));if(point!=null)touchMouse.up(id,point[0],point[1],action==MotionEvent.ACTION_UP);else touchMouse.cancel();}
+            if(action==MotionEvent.ACTION_UP){preview.getParent().requestDisallowInterceptTouchEvent(false);preview.performClick();}
+            return true;
+        }
+        if(action==MotionEvent.ACTION_CANCEL){
+            touchMouse.cancel();relativeTouch.cancel();preview.getParent().requestDisallowInterceptTouchEvent(false);
+        }
         return true;
     }
 
@@ -666,7 +771,9 @@ public final class MainActivity extends Activity {
     private void toggleDesktopControls() {
         if(!fullscreenDesktop) return;
         boolean show=controls.getVisibility()!=View.VISIBLE;
+        if(show)releaseInputs();
         controls.setVisibility(show?View.VISIBLE:View.GONE);
+        if(gameOverlay!=null)gameOverlay.setVisibility(show?View.GONE:View.VISIBLE);
         fullscreenMenu.setText(show?"Hide":"Menu");
         if(!show) {
             android.view.inputmethod.InputMethodManager keyboard=(android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);
@@ -678,7 +785,7 @@ public final class MainActivity extends Activity {
     private void enterDesktopFullscreen() {
         fullscreenDesktop=true;
         savedOrientation=getRequestedOrientation();
-        desktopStage=new FrameLayout(this); desktopStage.setBackgroundColor(Color.BLACK);
+        desktopStage=new FrameLayout(this); desktopStage.setBackgroundColor(Color.BLACK); desktopStage.setMotionEventSplittingEnabled(true);
         homeContent.removeView(preview); homeUi.removeView(controls);
         desktopStage.addView(preview,new FrameLayout.LayoutParams(-1,-1));
         preview.setVisibility(View.VISIBLE);
@@ -689,6 +796,7 @@ public final class MainActivity extends Activity {
         FrameLayout.LayoutParams menuParams=new FrameLayout.LayoutParams(dp(64),dp(42),Gravity.TOP|Gravity.RIGHT);
         menuParams.setMargins(dp(8),dp(8),dp(8),dp(8));
         desktopStage.addView(fullscreenMenu,menuParams);
+        updateGameOverlay();
         setContentView(desktopStage);
         setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         immersive(true);
@@ -696,6 +804,8 @@ public final class MainActivity extends Activity {
 
     private void leaveDesktopFullscreen() {
         if(!fullscreenDesktop) return;
+        releaseInputs();
+        if(gameOverlay!=null){desktopStage.removeView(gameOverlay);gameOverlay=null;}
         fullscreenDesktop=false;
         desktopStage.removeView(preview); desktopStage.removeView(controls);
         homeContent.addView(preview,new LinearLayout.LayoutParams(-1,-2));
@@ -711,8 +821,9 @@ public final class MainActivity extends Activity {
     private void launchExecutable(String exe, boolean desktop) {
         if (!NativeBridge.available() || exe == null || busy || !executables.contains(exe)) return;
 
-        busy=true; running=true; NativeBridge.nativeResetFrame(); frameStamp=0; liveFrame=null; livePixels=null; frameWidth=frameHeight=0; pointerButtons=0; scrollMode=false; touchModeButton.setText("Touch: Mouse"); stopButton.setEnabled(true); refresh(); preview.setVisibility(View.GONE); preview.setImageDrawable(null);
-        if(desktop) enterDesktopFullscreen(); frameHandler.postDelayed(pollFrame,300);
+        activeExe=exe;runProfile=profileFor(exe);overlayMouseButtons=0;touchMouse.cancel();relativeTouch.cancel();
+        busy=true; running=true; NativeBridge.nativeResetFrame(); frameStamp=0; liveFrame=null; livePixels=null; frameWidth=frameHeight=0; scrollMode=false; touchModeButton.setText("Touch: Mouse"); stopButton.setEnabled(true); refresh(); preview.setVisibility(View.GONE); preview.setImageDrawable(null);
+        if(desktop||runProfile.overlay()) enterDesktopFullscreen(); frameHandler.postDelayed(pollFrame,300);
         detail.setText("Running C:\\"+exe.replace('/','\\')+" …");
         worker.execute(() -> {
             String message;
@@ -738,7 +849,7 @@ public final class MainActivity extends Activity {
             final String m=message; final Bitmap b=frame;
             runOnUiThread(()->{
                 detail.setText(m); if (b!=null) { preview.setImageBitmap(b); preview.setVisibility(View.VISIBLE); }
-                running=false; frameHandler.removeCallbacks(pollFrame); busy=false; leaveDesktopFullscreen(); refresh();
+                releaseInputs(); running=false; frameHandler.removeCallbacks(pollFrame); busy=false; leaveDesktopFullscreen(); activeExe=null; refresh();
             });
         });
     }
