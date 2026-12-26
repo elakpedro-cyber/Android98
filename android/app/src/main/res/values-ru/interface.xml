@@ -13,7 +13,7 @@
     <string name="windows_setup_import" formatted="false">"Установка / импорт Windows"</string>
     <string name="hide_diagnostics" formatted="false">"Скрыть диагностику"</string>
     <string name="advanced_diagnostics" formatted="false">"Дополнительно / диагностика"</string>
-    <string name="version_subtitle" formatted="false">"Android ARM64 / 0.4.11 бета"</string>
+    <string name="version_subtitle" formatted="false">"Android ARM64 / 0.4.12 бета"</string>
     <string name="appearance_prefix" formatted="false">"Тема: "</string>
     <string name="start_windows" formatted="false">"Запустить Windows 98"</string>
     <string name="intro" formatted="false">"Запускайте программы Windows 98 SE на ARM64. Для установки используйте свой ISO и ключ продукта или импортируйте готовый диск."</string>
@@ -239,4 +239,13 @@
     <string name="editor_size">Размер (от короткой стороны экрана)</string>
     <string name="editor_opacity">Непрозрачность фона</string>
     <string name="editor_invalid">Укажи непустую подпись и разные клавиши направлений стика.</string>
+    <string name="editor_keys_letters">Буквы A–Z</string>
+    <string name="editor_keys_numbers">Цифры и символы</string>
+    <string name="editor_keys_navigation">Управление и навигация</string>
+    <string name="editor_keys_function">Функциональные F1–F12</string>
+    <string name="editor_keys_numpad">Цифровой блок (NumPad)</string>
+    <string name="editor_keys_advanced">Дополнительно: код клавиши</string>
+    <string name="editor_key_advanced_hint">Введите число от 1 до 255 или шестнадцатеричный код от 0x01 до 0xFF. Редкие и зарезервированные коды могут не работать.</string>
+    <string name="editor_key_advanced_invalid">Введите 1–255 или 0x01–0xFF</string>
+    <string name="editor_key_raw_label">Код %1$s</string>
 </resources>

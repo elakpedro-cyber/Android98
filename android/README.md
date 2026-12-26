@@ -104,3 +104,6 @@ The pure Java test classes in android/tests cover ZIP import and touch/key mappi
 ## 0.4.11 custom game-control editor
 - Editable per-executable overlay layouts containing key/mouse buttons and digital four-direction sticks. Positions and sizes are relative to the guest surface; opacity, key assignments and labels are customizable.
 - Editor is separate from runtime input; only saved changes affect the active profile. Runtime pads support simultaneous presses and release held inputs when editing, hiding, cancelling or stopping.
+
+## 0.4.12 keyboard binding picker
+- 106 named keys grouped into letters, numbers/symbols, navigation/control, F1-F12 and numeric keypad. Raw/reserved virtual key codes are not listed by default; advanced explicit decimal/hex entry preserves legacy bindings.

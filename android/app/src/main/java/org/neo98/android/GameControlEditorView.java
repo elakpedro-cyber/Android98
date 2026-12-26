@@ -105,27 +105,47 @@ final class GameControlEditorView extends FrameLayout {
             case 19:return "Pause";case 20:return "Caps Lock";case 27:return "Esc";case 32:return str(R.string.key_space);
             case 33:return "Page Up";case 34:return "Page Down";case 35:return "End";case 36:return "Home";
             case 37:return "←";case 38:return "↑";case 39:return "→";case 40:return "↓";
-            case 45:return "Insert";case 46:return "Delete";case 91:return "Win";case 92:return "Win (R)";
+            case 44:return "Print Screen";case 45:return "Insert";case 46:return "Delete";case 91:return "Win";case 92:return "Win (R)";case 93:return "Menu";
             case 96:return "Num 0";case 97:return "Num 1";case 98:return "Num 2";case 99:return "Num 3";
             case 100:return "Num 4";case 101:return "Num 5";case 102:return "Num 6";case 103:return "Num 7";case 104:return "Num 8";case 105:return "Num 9";
+            case 106:return "Num *";case 107:return "Num +";case 109:return "Num -";case 110:return "Num .";case 111:return "Num /";case 144:return "Num Lock";case 145:return "Scroll Lock";
             case 160:return "Shift (L)";case 161:return "Shift (R)";case 162:return "Ctrl (L)";case 163:return "Ctrl (R)";case 164:return "Alt (L)";case 165:return "Alt (R)";
             case 186:return ";";case 187:return "=";case 188:return ",";case 189:return "-";case 190:return ".";case 191:return "/";case 192:return "`";
             case 219:return "[";case 220:return "\\";case 221:return "]";case 222:return "'";
-            default:return String.format(java.util.Locale.ROOT,"VK 0x%02X",k);}
+            default:return getResources().getString(R.string.editor_key_raw_label,GuestKeyCatalog.hex(k));}
     }
     private void keyPicker(Button button,int[] values,int slot){
-        // Common keyboard keys first; all remaining VKs remain selectable.
-        java.util.ArrayList<Integer> codes=new java.util.ArrayList<>();
-        for(int k=65;k<=90;k++)codes.add(k);for(int k=48;k<=57;k++)codes.add(k);
-        int[] common={32,13,27,9,8,16,17,18,37,38,39,40,45,46,33,34,35,36,20,19,91,186,187,188,189,190,191,192,219,220,221,222};
-        for(int k:common)codes.add(k);for(int k=112;k<=135;k++)codes.add(k);
-        for(int k=1;k<=255;k++)if(!codes.contains(k))codes.add(k);
-        String[] text=new String[codes.size()];int selected=-1;
-        for(int i=0;i<text.length;i++){text[i]=keyName(codes.get(i));if(codes.get(i)==values[slot])selected=i;}
+        String[] groups={str(R.string.editor_keys_letters),str(R.string.editor_keys_numbers),
+            str(R.string.editor_keys_navigation),str(R.string.editor_keys_function),
+            str(R.string.editor_keys_numpad),str(R.string.editor_keys_advanced)};
         new AlertDialog.Builder(getContext()).setTitle(R.string.editor_keyboard_key)
-            .setSingleChoiceItems(text,selected,(d,w)->{values[slot]=codes.get(w);button.setText(keyName(values[slot]));d.dismiss();})
-            .setNegativeButton(R.string.cancel,null).show();
+            .setItems(groups,(d,w)->{
+                if(w==GuestKeyCatalog.groupCount()){advancedKeyPicker(button,values,slot);return;}
+                int[] keys=GuestKeyCatalog.group(w);String[] names=new String[keys.length];int chosen=-1;
+                for(int i=0;i<keys.length;i++){names[i]=keyName(keys[i]);if(keys[i]==values[slot])chosen=i;}
+                new AlertDialog.Builder(getContext()).setTitle(groups[w])
+                    .setSingleChoiceItems(names,chosen,(list,index)->{
+                        values[slot]=keys[index];button.setText(keyName(values[slot]));list.dismiss();
+                    }).setNegativeButton(R.string.cancel,null).show();
+            }).setNegativeButton(R.string.cancel,null).show();
     }
+    private void advancedKeyPicker(Button button,int[] values,int slot){
+        LinearLayout box=new LinearLayout(getContext());box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20),dp(8),dp(20),dp(8));
+        TextView hint=new TextView(getContext());hint.setText(R.string.editor_key_advanced_hint);box.addView(hint);
+        EditText code=new EditText(getContext());code.setSingleLine(true);
+        code.setText(GuestKeyCatalog.hex(values[slot]));code.setSelectAllOnFocus(true);
+        box.addView(code,new LinearLayout.LayoutParams(-1,-2));
+        AlertDialog dlg=new AlertDialog.Builder(getContext()).setTitle(R.string.editor_keys_advanced)
+            .setView(box).setPositiveButton(R.string.editor_apply,null).setNegativeButton(R.string.cancel,null).create();
+        dlg.setOnShowListener(d->dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            int key=GuestKeyCatalog.parseAdvanced(code.getText().toString());
+            if(key<0){code.setError(str(R.string.editor_key_advanced_invalid));return;}
+            values[slot]=key;button.setText(keyName(key));dlg.dismiss();
+        }));
+        dlg.show();
+    }
+
     private void header(LinearLayout box,String text){
         TextView t=new TextView(getContext());t.setText(text);t.setTextSize(14);
         t.setPadding(0,dp(8),0,dp(2));box.addView(t);
