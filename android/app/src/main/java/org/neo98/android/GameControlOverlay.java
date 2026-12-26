@@ -8,15 +8,21 @@ import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.util.SparseArray;
 import android.view.MotionEvent;
+import android.view.InputDevice;
 import android.view.View;
 import android.widget.FrameLayout;
 import java.util.ArrayList;
 import java.util.Objects;
 
-/** Touch-through game overlay; only individual control surfaces consume touch. */
+/** Own the entire touch stream; explicitly route each finger to a pad or relative mouse. */
 final class GameControlOverlay extends FrameLayout {
-    interface Sink extends ControlInputState.Sink {}
+    interface Sink extends ControlInputState.Sink {
+        void pointerDown(int id,float x,float y);
+        void pointerMove(int id,float x,float y);
+        void pointerUp(int id);
+    }
     private final ControlInputState input;
+    private final GameTouchRouter router;
     private final ArrayList<Pad> pads=new ArrayList<>();
     GameControlOverlay(Context context,InputProfile profile,Sink sink){
         this(context,ControlLayout.defaults(profile),sink);
@@ -24,8 +30,18 @@ final class GameControlOverlay extends FrameLayout {
     GameControlOverlay(Context context,ControlLayout layout,Sink sink){
         super(context);
         input=new ControlInputState(sink);
-        setMotionEventSplittingEnabled(true);
-        setClickable(false);setFocusable(false);
+        // The default ViewGroup splitter assigns an unmatched POINTER_DOWN
+        // to an existing child target. That steals camera gestures whenever a
+        // pad was pressed first; take ownership before child dispatch instead.
+        setClickable(true);setFocusable(false);
+        router=new GameTouchRouter(new GameTouchRouter.Sink(){
+            public void controlDown(int c,int id,float x,float y){Pad p=pads.get(c);p.press(id,x-p.getLeft(),y-p.getTop());}
+            public void controlMove(int c,int id,float x,float y){Pad p=pads.get(c);p.move(id,x-p.getLeft(),y-p.getTop());}
+            public void controlUp(int c,int id){pads.get(c).release(id);}
+            public void pointerDown(int id,float x,float y){sink.pointerDown(id,x,y);}
+            public void pointerMove(int id,float x,float y){sink.pointerMove(id,x,y);}
+            public void pointerUp(int id){sink.pointerUp(id);}
+        });
         for(ControlLayout.Control control:Objects.requireNonNull(layout).controls){
             Pad pad=new Pad(control);pads.add(pad);
             addView(pad,new LayoutParams(1,1));
@@ -52,7 +68,40 @@ final class GameControlOverlay extends FrameLayout {
             pad.layout(left,top,left+size,top+size);
         }
     }
+    private int hitControl(float x,float y){
+        for(int i=pads.size()-1;i>=0;--i){
+            Pad p=pads.get(i);
+            if(x>=p.getLeft()&&x<p.getRight()&&y>=p.getTop()&&y<p.getBottom()
+                    &&p.hit(x-p.getLeft(),y-p.getTop()))return i;
+        }
+        return GameTouchRouter.MOUSE;
+    }
+    @Override public boolean dispatchTouchEvent(MotionEvent e){
+        // A real hardware mouse belongs to the underlying Win32 pointer.
+        if(e.isFromSource(InputDevice.SOURCE_MOUSE))return false;
+        int action=e.getActionMasked(),index=e.getActionIndex();
+        switch(action){
+        case MotionEvent.ACTION_DOWN:
+            releaseAll();
+            // Fall through: each down chooses its own stable owner.
+        case MotionEvent.ACTION_POINTER_DOWN:
+            router.down(e.getPointerId(index),hitControl(e.getX(index),e.getY(index)),e.getX(index),e.getY(index));break;
+        case MotionEvent.ACTION_MOVE:
+            for(int i=0;i<e.getPointerCount();++i)
+                router.move(e.getPointerId(i),e.getX(i),e.getY(i));
+            break;
+        case MotionEvent.ACTION_UP:
+        case MotionEvent.ACTION_POINTER_UP:
+            router.up(e.getPointerId(index));break;
+        case MotionEvent.ACTION_CANCEL:
+            releaseAll();break;
+        default:break;
+        }
+        return true;
+    }
     void releaseAll(){
+        if(router!=null)router.cancel();
+        if(input==null)return;
         input.releaseAll();
         for(Pad pad:pads)pad.clearVisual();
     }
@@ -121,60 +170,26 @@ final class GameControlOverlay extends FrameLayout {
         }
         private float dx(float x){return getWidth()>0?(x-getWidth()*.5f)/(getWidth()*.5f):0;}
         private float dy(float y){return getHeight()>0?(y-getHeight()*.5f)/(getHeight()*.5f):0;}
-        private boolean hit(MotionEvent e,int index){
+        private boolean hit(float x,float y){
             if(control.kind!=ControlLayout.Kind.STICK)return true;
-            float x=dx(e.getX(index)),y=dy(e.getY(index));
-            return x*x+y*y<=1;
+            float xx=dx(x),yy=dy(y);
+            return xx*xx+yy*yy<=1;
         }
-        private void press(MotionEvent e,int index){
-            if(!hit(e,index))return;
-            int id=e.getPointerId(index);
-            float x=dx(e.getX(index)),y=dy(e.getY(index));
+        private void press(int id,float localX,float localY){
+            float x=dx(localX),y=dy(localY);
             if(input.down(id,control,x,y)){
                 fingers.put(id,new float[]{x,y});invalidate();
             }
+        }
+        private void move(int id,float localX,float localY){
+            if(control.kind!=ControlLayout.Kind.STICK)return;
+            float[] p=fingers.get(id);
+            if(p!=null){p[0]=dx(localX);p[1]=dy(localY);input.move(id,p[0],p[1]);invalidate();}
         }
         private void release(int id){
             if(fingers.get(id)==null)return;
             input.up(id);fingers.remove(id);invalidate();
         }
-        private void cancel(){
-            for(int i=0;i<fingers.size();++i)input.up(fingers.keyAt(i));
-            clearVisual();
-        }
         void clearVisual(){if(fingers.size()>0){fingers.clear();invalidate();}}
-        @Override public boolean onTouchEvent(MotionEvent e){
-            final int action=e.getActionMasked(),index=e.getActionIndex();
-            switch(action){
-            case MotionEvent.ACTION_DOWN:
-                // The stick's empty square corners are not touch controls.
-                // Returning false lets the parent try other children / the
-                // underlying guest preview.
-                if(!hit(e,index))return false;
-                press(e,index);break;
-            case MotionEvent.ACTION_POINTER_DOWN:
-                press(e,index);break;
-            case MotionEvent.ACTION_MOVE:
-                if(control.kind==ControlLayout.Kind.STICK){
-                    for(int i=0;i<e.getPointerCount();++i){
-                        int id=e.getPointerId(i);
-                        float[] p=fingers.get(id);
-                        if(p!=null){p[0]=dx(e.getX(i));p[1]=dy(e.getY(i));input.move(id,p[0],p[1]);}
-                    }
-                    invalidate();
-                }
-                break;
-            case MotionEvent.ACTION_UP:
-            case MotionEvent.ACTION_POINTER_UP:
-                release(e.getPointerId(index));
-                if(action==MotionEvent.ACTION_UP)performClick();
-                break;
-            case MotionEvent.ACTION_CANCEL:
-                cancel();break;
-            default:break;
-            }
-            return true;
-        }
-        @Override public boolean performClick(){super.performClick();return true;}
     }
 }

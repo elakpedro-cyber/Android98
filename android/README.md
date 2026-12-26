@@ -125,3 +125,8 @@ The pure Java test classes in android/tests cover ZIP import and touch/key mappi
 ## 0.4.16 system network policy fallback
 - If Android rejects binding a previously unmarked socket to the matched local network (for example via VPN policy), retain the normal system route for allowed local destinations only. Never bypass Android's denial; a failed unbind of a LAN-marked socket for WAN remains blocked.
 - LANCHK16 diagnostic requires peer acknowledgement before reporting UDP PASS, rather than considering a successful sendto proof of delivery.
+
+## 0.4.17 independent game touch routing
+- Each finger is assigned on touch-down to either its individual overlay control or the relative mouse. Holding a control first no longer steals a subsequent camera gesture, and moving a camera first does not suppress later button presses.
+- Ownership stays stable while dragging. Releasing the active free finger rebases to another already-held free finger without a jump; cancellation, focus loss and menu transitions release controls. Desktop/direct-touch profiles and native CPU runtime are unchanged.
+- Regression: GameTouchRouterTest checks both touch orders, two held controls plus camera, pointer handoff, duplicate events and cancel. Existing touch/profile, layout and control reference-count tests pass.

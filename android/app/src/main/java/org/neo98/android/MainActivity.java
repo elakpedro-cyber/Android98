@@ -1392,6 +1392,11 @@ public final class MainActivity extends AppCompatActivity {
         if(!runProfile.overlay())return;
         gameOverlay=new GameControlOverlay(this,layoutFor(activeExe,runProfile),new GameControlOverlay.Sink(){
             public void key(int vk,boolean down){sendHeldKey(vk,down);}
+            public void pointerDown(int id,float x,float y){relativeTouch.down(id,x,y);}
+            public void pointerMove(int id,float x,float y){
+                if(frameWidth>0&&frameHeight>0)relativeTouch.move(id,x,y,guestScale());
+            }
+            public void pointerUp(int id){relativeTouch.up(id);}
             public void mouse(int mask,boolean down){
                 if(down)overlayMouseButtons|=mask;else overlayMouseButtons&=~mask;
                 sendRelative(0,0,overlayMouseButtons);
