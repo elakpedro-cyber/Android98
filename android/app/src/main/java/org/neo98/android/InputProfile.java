@@ -3,6 +3,7 @@ package org.neo98.android;
 enum InputProfile {
     DESKTOP("Desktop gestures"),
     DIRECT("Direct touch"),
+    CURSOR("Cursor (trackpad)"),
     WASD("Game controls (WASD)"),
     ARROWS("Game controls (arrows)");
     final String label;

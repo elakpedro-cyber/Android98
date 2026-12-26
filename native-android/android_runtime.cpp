@@ -16,11 +16,14 @@
 #include <chrono>
 #include <atomic>
 #include <deque>
+#include <sstream>
+#include <iomanip>
+#include <fstream>
 
 namespace {
 std::mutex run_mutex, status_mutex, input_mutex;
 std::atomic<bool> interactive_active{false}, stop_requested{false};
-struct InputEvent { enum Kind {Pointer, Relative, Key} kind; int a, b, c; };
+struct InputEvent { enum Kind {Pointer, Relative, Wheel, Key} kind; int a, b, c; };
 std::deque<InputEvent> input_queue;
 struct InteractiveGuard {
     explicit InteractiveGuard(bool active) {
@@ -45,6 +48,8 @@ void Queue(InputEvent event)
         auto &last=input_queue.back();
         last.a=std::clamp(last.a+event.a,-32768,32767);
         last.b=std::clamp(last.b+event.b,-32768,32767);
+    } else if(event.kind==InputEvent::Wheel && !input_queue.empty() && input_queue.back().kind==InputEvent::Wheel && (input_queue.back().a>0)==(event.a>0)){
+        input_queue.back().a=std::clamp(input_queue.back().a+event.a,-32760,32760);
     } else if (input_queue.size() < 1024)
         input_queue.push_back(event);
 }
@@ -64,6 +69,8 @@ void DrainInput(X86::Application &app)
             Gdi::POINT motion{event.a,event.b};
             if(width>0&&height>0)app.MouseButtons(std::clamp(int(at.x)+event.a,0,width-1),
                 std::clamp(int(at.y)+event.b,0,height-1),event.c&7,&motion);
+        } else if(event.kind==InputEvent::Wheel){
+            app.MouseScroll(event.a,0,0);
         } else {
             const unsigned key=static_cast<unsigned>(event.a);
             const bool extended=(key>=0x21&&key<=0x28)||key==0x2d||key==0x2e||key==0xa3||key==0xa5;
@@ -87,7 +94,7 @@ struct JavaString
     ~JavaString() { if (text) env->ReleaseStringUTFChars(str, text); }
 };
 }
-static int Run(const char *drive_c, const char *guest_exe, const char *output_dir, bool interactive, int desktop_width=0, int desktop_height=0)
+static int Run(const char *drive_c, const char *guest_exe, const char *output_dir, bool interactive, int desktop_width=0, int desktop_height=0, const char *shared_dir=nullptr)
 {
     std::unique_lock<std::mutex> lock(run_mutex, std::try_to_lock);
     if (!lock.owns_lock()) return 3;
@@ -131,6 +138,17 @@ static int Run(const char *drive_c, const char *guest_exe, const char *output_di
     options.reports = output + "/crash-reports";
     std::string registry = root + ".registry", screenshot = output + "/frame.png";
     std::vector<std::string> args = {"neo98-android", "--drive-c", root, "--registry", registry};
+    if(shared_dir && *shared_dir){
+        const auto sep=root.find_last_of('/');
+        const std::string expected=root.substr(0,sep)+"/Downloads";
+        const std::string shared=HostSingle::Base(shared_dir);
+        if(sep==std::string::npos||shared!=expected){
+            SetStatus("Invalid shared folder path");return 2;
+        }
+        args.emplace_back("--drive-readonly");
+        args.emplace_back("D="+shared);
+        __android_log_print(ANDROID_LOG_INFO,"Neo98Storage","Mounted read-only shared drive D:");
+    }
     std::vector<char *> argv;
     for (auto &arg : args) argv.push_back(arg.data());
     auto *gpu = HostGpu::Install();
@@ -156,7 +174,53 @@ static int Run(const char *drive_c, const char *guest_exe, const char *output_di
     const int observation=observe?std::clamp(atoi(observe),100,30000):30000;
     const auto deadline=std::chrono::steady_clock::now()+std::chrono::milliseconds(observation);
     bool shell_ready=false;
-    auto next_frame = std::chrono::steady_clock::now();
+    using AndroidFrame::Clock;
+    const auto frames_start=Clock::now();
+    AndroidFrame::Pacer pacer(frames_start);
+    AndroidFrame::Timing pump_time, sync_time, render_time, publish_time, frame_time, late_time;
+    std::uint64_t missed_slots=0;
+    auto report_at=frames_start+std::chrono::seconds(5), last_report=frames_start;
+    std::uint64_t prev_frames=0, prev_changed=0, prev_copies=0;
+    auto metrics = [&](bool final) {
+        const auto now=Clock::now();
+        const auto c=AndroidFrame::Snapshot();
+        const double seconds=std::chrono::duration<double>(now-frames_start).count();
+        const double dt=std::chrono::duration<double>(now-last_report).count();
+        const auto hz=[](std::uint64_t n,double elapsed) {return elapsed>0?double(n)/elapsed:0.;};
+        // A copy is a successful native-to-Java transfer, not proof of a
+        // physical display/vsync presentation. A static desktop can produce
+        // 60 compositions/sec but zero changed pictures/sec.
+        std::ostringstream out;
+        out<<std::fixed<<std::setprecision(3)
+           <<"{\"target_hz\":60,\"elapsed_s\":"<<seconds
+           <<",\"compositions\":"<<frame_time.count
+           <<",\"valid_frames\":"<<c.valid<<",\"changed_frames\":"<<c.changed
+           <<",\"jni_copies\":"<<c.copies<<",\"jni_bytes\":"<<c.copied_bytes
+           <<",\"missed_slots\":"<<missed_slots
+           <<",\"compose_hz\":"<<hz(frame_time.count,seconds)
+           <<",\"changed_hz\":"<<hz(c.changed,seconds)
+           <<",\"copy_hz\":"<<hz(c.copies,seconds)
+           <<",\"recent_compose_hz\":"<<hz(frame_time.count-prev_frames,dt)
+           <<",\"recent_changed_hz\":"<<hz(c.changed-prev_changed,dt)
+           <<",\"recent_copy_hz\":"<<hz(c.copies-prev_copies,dt);
+        auto timing=[&](const char *name,const AndroidFrame::Timing &t) {
+            out<<",\""<<name<<"_mean_ms\":"<<t.MeanMs()
+               <<",\""<<name<<"_max_ms\":"<<t.MaxMs();
+        };
+        timing("guest_pump",pump_time); timing("sync_surfaces",sync_time);
+        timing("cpu_render",render_time); timing("publish",publish_time);
+        timing("compose",frame_time); timing("deadline_late",late_time);
+        timing("jni_copy",c.copy_time);
+        out<<"}";
+        const std::string json=out.str();
+        __android_log_print(ANDROID_LOG_INFO,"Neo98Frame","%s %s",final?"final":"sample",json.c_str());
+        prev_frames=frame_time.count;prev_changed=c.changed;prev_copies=c.copies;last_report=now;
+        if(final) {
+            std::ofstream file(output+"/.frame-metrics.tmp.json");
+            file<<json<<"\n";file.close();
+            if(file) rename((output+"/.frame-metrics.tmp.json").c_str(),(output+"/frame-metrics.json").c_str());
+        }
+    };
     auto capture = [&]() {
         const std::string temporary = output + "/.frame.tmp.png";
         if (!session.Screenshot(temporary)) return false;
@@ -167,29 +231,45 @@ static int Run(const char *drive_c, const char *guest_exe, const char *output_di
     while (!session.Finished() && !stop_requested && (interactive || std::chrono::steady_clock::now() < deadline))
     {
         if (interactive) DrainInput(*session.app);
+        const auto pump_start=Clock::now();
         session.app->Pump(8);
+        if(interactive) pump_time.Add(Clock::now()-pump_start);
         if(!shell_ready && User::FindWindow("Shell_TrayWnd",nullptr) && User::FindWindow("Progman",nullptr)){
             shell_ready=true;
             const auto ms=std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-guest_start).count();
             __android_log_print(ANDROID_LOG_INFO,"Neo98CPU","%s shell tray and Progman created in %lld ms",cpu_name.c_str(),(long long)ms);
             fprintf(stderr,"NEO98 CPU %s shell tray and Progman created in %lld ms\n",cpu_name.c_str(),(long long)ms);
         }
-        if (interactive && std::chrono::steady_clock::now() >= next_frame) {
+        const auto frame_start=Clock::now();
+        if (interactive && pacer.Due(frame_start)) {
+            late_time.Add(pacer.Lateness(frame_start));
             session.app->SyncSurfaces();
+            const auto sync_end=Clock::now();
+            sync_time.Add(sync_end-frame_start);
             User::Render();
+            const auto render_end=Clock::now();
+            render_time.Add(render_end-sync_end);
             int w=0,h=0;
             const auto *pixels=reinterpret_cast<const unsigned char*>(session.app->ConsolePixels());
             if(pixels){w=800;h=600;}else { pixels=User::Pixels(); User::PixelsSize(w,h); }
             // Some guests briefly have no materialized surface on startup.
             // The UI retains its last good picture until the next one.
             AndroidFrame::Publish(pixels,w,h);
-            next_frame = std::chrono::steady_clock::now() + std::chrono::milliseconds(33);
+            const auto frame_end=Clock::now();
+            publish_time.Add(frame_end-render_end);
+            frame_time.Add(frame_end-frame_start);
+            missed_slots+=pacer.Complete(frame_end);
+        }
+        if(interactive && Clock::now()>=report_at) {
+            metrics(false);
+            report_at=Clock::now()+std::chrono::seconds(5);
         }
         if (X86::Application::SessionWaitingForInput()) {
             if (!interactive && !observe && User::LiveWindows()) break;
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
     }
+    if(interactive) metrics(true);
     session.Describe();
     if (session.app->Status() == X86::Application::Failed || X86::Application::FailedChildren())
     { SetStatus(std::string("Guest failed: ") + session.app->Error()); return 1; }
@@ -257,10 +337,11 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_neo98_android_NativeBridge_nativeS
 }
 
 extern "C" JNIEXPORT jint JNICALL Java_org_neo98_android_NativeBridge_nativeRunInteractive(
-    JNIEnv *env, jobject, jstring drive, jstring exe, jstring output, jint desktop_width, jint desktop_height)
+    JNIEnv *env, jobject, jstring drive, jstring exe, jstring output, jint desktop_width, jint desktop_height, jstring shared)
 {
     JavaString a(env, drive), b(env, exe), c(env, output);
-    return Run(a.text, b.text, c.text, true, desktop_width, desktop_height);
+    JavaString d(env, shared);
+    return Run(a.text, b.text, c.text, true, desktop_width, desktop_height, d.text);
 }
 extern "C" JNIEXPORT void JNICALL Java_org_neo98_android_NativeBridge_nativeStop(JNIEnv *, jobject)
 {
@@ -275,6 +356,11 @@ extern "C" JNIEXPORT void JNICALL Java_org_neo98_android_NativeBridge_nativeRela
     JNIEnv *, jobject, jint dx, jint dy, jint buttons)
 {
     Queue({InputEvent::Relative,std::clamp(dx,-32768,32767),std::clamp(dy,-32768,32767),buttons&7});
+}
+extern "C" JNIEXPORT void JNICALL Java_org_neo98_android_NativeBridge_nativeWheel(
+    JNIEnv *, jobject, jint units)
+{
+    if(units)Queue({InputEvent::Wheel,std::clamp(units,-32760,32760),0,0});
 }
 extern "C" JNIEXPORT void JNICALL Java_org_neo98_android_NativeBridge_nativeKey(
     JNIEnv *, jobject, jint vk, jint character, jboolean down)

@@ -26,10 +26,11 @@ final class NativeBridge {
     static native long nativeCopyFrame(android.graphics.Bitmap bitmap,long last);
     static native long nativeCopyPixels(int[] pixels,int width,int height,long last);
     static native void nativeResetFrame();
-    static native int nativeRunInteractive(String driveC, String guestExe, String outputDir,int width,int height);
+    static native int nativeRunInteractive(String driveC, String guestExe, String outputDir,int width,int height,String sharedFolder);
     static native void nativeStop();
     static native void nativePointer(int x, int y, int buttons);
     static native void nativeRelativePointer(int dx, int dy, int buttons);
+    static native void nativeWheel(int units);
     static native void nativeKey(int vk, int character, boolean down);
     static native int nativeRun(String driveC, String guestExe, String outputDir);
 }

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #pragma once
 #include <android/bitmap.h>
+#include "android_frame_pacer.h"
 #include <jni.h>
 #include <cstdint>
 #include <cstring>
@@ -16,22 +17,32 @@ inline std::mutex mutex;
 inline std::vector<std::uint32_t> bgra;
 inline std::vector<jint> argb;
 inline unsigned width=0,height=0,serial=0;
+struct Counters {
+    std::uint64_t valid=0, changed=0, copies=0, copied_bytes=0;
+    Timing copy_time;
+};
+inline Counters counts;
+inline Counters Snapshot() {
+    std::lock_guard<std::mutex> lock(mutex);
+    return counts;
+}
 inline jlong Stamp() {
     return (static_cast<jlong>(serial)<<32) | (static_cast<jlong>(width)<<16) | height;
 }
 inline void Reset() {
     std::lock_guard<std::mutex> lock(mutex);
-    bgra.clear(); width=height=0; ++serial;
+    bgra.clear(); width=height=0; ++serial; counts={};
 }
 inline bool Publish(const unsigned char *pixels,int w,int h) {
     if(!pixels || w<=0 || h<=0 || w>65535 || h>65535 ||
        static_cast<std::uint64_t>(w)*h>16777216) return false;
     const size_t count=static_cast<size_t>(w)*h;
     std::lock_guard<std::mutex> lock(mutex);
+    ++counts.valid;
     if(width==static_cast<unsigned>(w) && height==static_cast<unsigned>(h) &&
        bgra.size()==count && !std::memcmp(bgra.data(),pixels,count*4)) return true;
     bgra.resize(count); std::memcpy(bgra.data(),pixels,count*4);
-    width=w;height=h;++serial;
+    width=w;height=h;++serial;++counts.changed;
     return true;
 }
 inline jlong Info() {
@@ -40,6 +51,7 @@ inline jlong Info() {
 }
 inline jlong CopyPixels(JNIEnv *env,jintArray array,jint w,jint h,jlong last) {
     if(!array || w<=0 || h<=0)return 0;
+    const auto began=Clock::now();
     std::lock_guard<std::mutex> lock(mutex);
     if(!width || !height || width!=static_cast<unsigned>(w) ||
        height!=static_cast<unsigned>(h) || last==Stamp() ||
@@ -51,10 +63,14 @@ inline jlong CopyPixels(JNIEnv *env,jintArray array,jint w,jint h,jlong last) {
     for(size_t i=0;i<bgra.size();++i)
         argb[i]=static_cast<jint>(bgra[i]|0xff000000u);
     env->SetIntArrayRegion(array,0,static_cast<jsize>(argb.size()),argb.data());
-    return env->ExceptionCheck()?0:Stamp();
+    if(env->ExceptionCheck())return 0;
+    ++counts.copies; counts.copied_bytes+=bgra.size()*4;
+    counts.copy_time.Add(Clock::now()-began);
+    return Stamp();
 }
 inline jlong Copy(JNIEnv *env,jobject bitmap,jlong last) {
     if(!bitmap)return 0;
+    const auto began=Clock::now();
     AndroidBitmapInfo info{};
     if(AndroidBitmap_getInfo(env,bitmap,&info)!=ANDROID_BITMAP_RESULT_SUCCESS ||
        info.format!=ANDROID_BITMAP_FORMAT_RGBA_8888)return 0;
@@ -71,7 +87,9 @@ inline jlong Copy(JNIEnv *env,jobject bitmap,jlong last) {
             dst[x]=0xff000000u|(p&0x0000ff00u)|((p&0xffu)<<16)|((p>>16)&0xffu);
         }
     }
-    AndroidBitmap_unlockPixels(env,bitmap);
+    if(AndroidBitmap_unlockPixels(env,bitmap)!=ANDROID_BITMAP_RESULT_SUCCESS)return 0;
+    ++counts.copies; counts.copied_bytes+=bgra.size()*4;
+    counts.copy_time.Add(Clock::now()-began);
     return Stamp();
 }
 }

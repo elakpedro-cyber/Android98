@@ -60,3 +60,9 @@ The pure Java test classes in android/tests cover ZIP import and touch/key mappi
 - Landscape guest desktop matches device aspect ratio using a maximum 1280-pixel width and 600-pixel height (minimum supported mode 640x480). On a 2800x1272 panel this selects 1280x581, not native 2K; the compositor scales proportionally. Guest apps can still select their own fixed graphics modes.
 - Fullscreen controls are toggled by Android Back via AndroidX OnBackPressedDispatcher, including system navigation gestures. No floating Menu button; the system navigation area remains available.
 - 8 display/pointer tests and 21 existing key/pointer tests passed; the ARM64 runtime and Material 3 APK built and signed.
+
+## 0.4.2 cursor, scrolling and shared Downloads folder
+- Cursor profile: relative single-finger movement, one-finger tap for left click, two-finger tap for right click, and two-finger vertical swipe for mouse wheel. Direct touch and desktop profiles also recognize two-finger scrolling. The chosen profile is saved per executable, including Explorer.
+- Frame presentation targets 60 Hz with phase-locked native and Android scheduling. A dynamic FEX probe on a physical ARM64 phone measured 59.99 native-to-Java transfers per second; this is not a guarantee of 60 FPS in every game.
+- Select a folder inside Android Downloads using the system folder picker. A read-only local mirror appears as D: in Windows, including nested files and executable selection. Refresh updates the mirror and disconnect removes it; source files are never modified. The Android Downloads root itself is restricted by the system picker.
+- Gesture unit tests and native frame-pacing tests passed; the physical-device FEX probe confirmed nested file access, denied writes, and left/right/wheel events.

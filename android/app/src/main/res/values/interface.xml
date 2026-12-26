@@ -13,7 +13,7 @@
     <string name="windows_setup_import" formatted="false">"Windows setup / import"</string>
     <string name="hide_diagnostics" formatted="false">"Hide diagnostics"</string>
     <string name="advanced_diagnostics" formatted="false">"Advanced / diagnostics"</string>
-    <string name="version_subtitle" formatted="false">"Android ARM64 / 0.4.1 beta"</string>
+    <string name="version_subtitle" formatted="false">"Android ARM64 / 0.4.2 beta"</string>
     <string name="appearance_prefix" formatted="false">"Appearance: "</string>
     <string name="start_windows" formatted="false">"Start Windows 98"</string>
     <string name="intro" formatted="false">"Run Windows 98 SE apps on ARM64. Install with your own ISO and product key, or import a prepared drive."</string>
@@ -37,7 +37,7 @@
     <string name="select_profile" formatted="false">"Input profile: select an EXE"</string>
     <string name="run_exe" formatted="false">"Run guest EXE"</string>
     <string name="run_fullscreen" formatted="false">"Run guest EXE fullscreen"</string>
-    <string name="controls_help" formatted="false">"Experimental guest runtime. Rendering and input are limited to supported guest programs. Desktop: tap for LMB, touch with a second finger for RMB at the first contact, drag to move windows. Each game can use direct touch or its own overlay controls. Swipe Back or press Android Back to open or close the fullscreen menu. Switch Touch: Scroll to scroll the page. No audio or full hardware emulation is promised."</string>
+    <string name="controls_help" formatted="false">"Experimental guest runtime. Rendering and input are limited to supported guest programs. Desktop: tap for LMB, tap with two fingers for RMB, drag to move windows. Cursor: move one finger like a trackpad; tap for LMB or two-finger tap for RMB. Two-finger swipes scroll in Cursor, Desktop and Direct touch. Each game can use direct touch or its own overlay controls. Swipe Back or press Android Back to open or close the fullscreen menu. Switch Touch: Scroll to scroll the page. No audio or full hardware emulation is promised."</string>
     <string name="test_cpu" formatted="false">"Test x86 runtime"</string>
     <string name="test_gpu" formatted="false">"Test Vulkan GPU"</string>
     <string name="test_d3d6" formatted="false">"Test Direct3D 6 hardware"</string>
@@ -127,7 +127,7 @@
     <string name="exe_files" formatted="false">" EXE files."</string>
     <string name="import_failed" formatted="false">"Import failed. Previous drive retained."</string>
     <string name="search_exe" formatted="false">"Search filename or path"</string>
-    <string name="guest_executable" formatted="false">"Guest executable (drive C:)"</string>
+    <string name="guest_executable" formatted="false">"Guest executable (C: / D:)"</string>
     <string name="keyboard_unavailable" formatted="false">"Guest keyboard unavailable: "</string>
     <string name="input_profile" formatted="false">"Input profile"</string>
     <string name="hide" formatted="false">"Hide"</string>
@@ -188,4 +188,17 @@
     <string name="native_setup_tools" formatted="false">"installer: FAT tools and OCR model verified"</string>
     <string name="native_setup_bios" formatted="false">"installer: real QEMU TCG BIOS boot and framebuffer capture passed"</string>
     <string name="native_renderer" formatted="false">"; renderer: "</string>
+    <string name="profile_cursor" formatted="false">"Cursor (trackpad)"</string>
+    <string name="running_program" formatted="false">"Running "</string>
+    <string name="shared_title" formatted="false">"Shared folder (D:)"</string>
+    <string name="shared_choose" formatted="false">"Choose folder in Downloads"</string>
+    <string name="shared_refresh" formatted="false">"Refresh shared folder"</string>
+    <string name="shared_disconnect" formatted="false">"Disconnect shared folder"</string>
+    <string name="shared_syncing" formatted="false">"Syncing selected folder…"</string>
+    <string name="shared_connected" formatted="false">"Shared folder connected as D: (read-only)."</string>
+    <string name="shared_missing" formatted="false">"Shared folder unavailable. Choose it again."</string>
+    <string name="shared_not_connected" formatted="false">"No shared folder connected."</string>
+    <string name="shared_error" formatted="false">"Shared folder error: "</string>
+    <string name="shared_help" formatted="false">"Select a folder inside Downloads. Neo98 mirrors it locally as read-only drive D:. Refresh to pick up changes. No ZIP, network or broad storage permission needed. If a game needs to write files, copy its folder from D: to C: in Windows."</string>
+    <string name="shared_filename_error" formatted="false">"Folder has unsupported names or exceeds size limits."</string>
 </resources>

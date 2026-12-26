@@ -29,7 +29,7 @@ import java.util.concurrent.*;
 
 public final class MainActivity extends AppCompatActivity {
     private static final int PICK_ZIP = 98;
-    private static final int PICK_ISO = 99; private static final int PICK_GAME=100;
+    private static final int PICK_ISO = 99; private static final int PICK_GAME=100, PICK_SHARED=101;
     private Button isoButton, installButton, cancelInstallButton;
     private TextView isoLabel, setupHelp;
     private ProgressBar installProgress;
@@ -51,7 +51,10 @@ public final class MainActivity extends AppCompatActivity {
         }
     };
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
-    private File drive, output;
+    private File drive, output, sharedRoot;
+    private Uri sharedUri;
+    private Button sharedButton, sharedRefreshButton, sharedDisconnectButton;
+    private TextView sharedState;
     private DriveStore driveStore;
     private String selected;
     private List<String> executables = Collections.emptyList();
@@ -77,20 +80,38 @@ public final class MainActivity extends AppCompatActivity {
     private InputProfile runProfile=InputProfile.DESKTOP;
     private String activeExe;
     private GameControlOverlay gameOverlay;
-    private final TouchMouse touchMouse=new TouchMouse((x,y,buttons)->{
-        if(running)try{NativeBridge.nativePointer(x,y,buttons);}catch(Throwable ignored){}
+    private final GesturePointer gesturePointer=new GesturePointer(new GesturePointer.Sink(){
+        public void pointer(int x,int y,int buttons){if(running)try{NativeBridge.nativePointer(x,y,buttons);}catch(Throwable ignored){}}
+        public void relative(int dx,int dy,int buttons){sendRelative(dx,dy,buttons);}
+        public void wheel(int delta){if(running)try{NativeBridge.nativeWheel(delta);}catch(Throwable ignored){}}
     });
     private final RelativeTouch relativeTouch=new RelativeTouch((dx,dy)->sendRelative(dx,dy,overlayMouseButtons));
     private long frameStamp=0; private Bitmap liveFrame; private int[] livePixels;
     private final android.os.Handler frameHandler=new android.os.Handler(android.os.Looper.getMainLooper());
-    private final Runnable pollFrame=new Runnable() {
-        @Override public void run() {
-            if (!running) return;
-            showFrameIfNew();
-            try { String state=localizedStatus(NativeBridge.nativeStatus()); if (state!=null && !state.isEmpty() && stopButton.isEnabled()) if(!state.contentEquals(detail.getText())) detail.setText(state); } catch(Throwable ignored) {}
-            frameHandler.postDelayed(this,33);
+    private static final long FRAME_NS=16666667L;
+    private long nextUiFrame=0,lastUiStatus=0;
+    private final Choreographer.FrameCallback pollFrame=new Choreographer.FrameCallback(){
+        @Override public void doFrame(long time){
+            if(!running||!visible)return;
+            if(nextUiFrame==0||time+750000>=nextUiFrame){
+                if(nextUiFrame==0)nextUiFrame=time;
+                long missed=Math.max(0,time-nextUiFrame)/FRAME_NS;
+                nextUiFrame+=(missed+1)*FRAME_NS;
+                showFrameIfNew();
+            }
+            if(time-lastUiStatus>=250000000L){
+                lastUiStatus=time;
+                try {String state=localizedStatus(NativeBridge.nativeStatus());if(state!=null&&!state.isEmpty()&&stopButton.isEnabled()&&!state.contentEquals(detail.getText()))detail.setText(state);}catch(Throwable ignored){}
+            }
+            Choreographer.getInstance().postFrameCallback(this);
         }
     };
+    private void startGuestFrames(){
+        Choreographer.getInstance().removeFrameCallback(pollFrame);
+        nextUiFrame=lastUiStatus=0;
+        if(running&&visible)Choreographer.getInstance().postFrameCallback(pollFrame);
+    }
+    private void stopGuestFrames(){Choreographer.getInstance().removeFrameCallback(pollFrame);}
 
     int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
     private int role(int attr) {
@@ -161,6 +182,7 @@ public final class MainActivity extends AppCompatActivity {
         switch(profile){
             case DESKTOP: return getString(R.string.profile_desktop);
             case DIRECT: return getString(R.string.profile_direct);
+            case CURSOR: return getString(R.string.profile_cursor);
             case WASD: return getString(R.string.profile_wasd);
             case ARROWS: return getString(R.string.profile_arrows);
             default: throw new AssertionError(profile);
@@ -300,6 +322,9 @@ public final class MainActivity extends AppCompatActivity {
         drive = new File(getFilesDir(), "drive_c");
         driveStore=new DriveStore(getFilesDir());
         output = new File(getFilesDir(), "run_output");
+        sharedRoot = new File(getFilesDir(),"Downloads");
+        String storedTree=getPreferences(MODE_PRIVATE).getString("shared_download_tree",null);
+        sharedUri=storedTree==null?null:Uri.parse(storedTree);
         selected = getPreferences(MODE_PRIVATE).getString("exe", null);
         try {
             fexAvailable=NativeBridge.available() && NativeBridge.nativeFexAvailable();
@@ -376,6 +401,12 @@ public final class MainActivity extends AppCompatActivity {
         heading(gameSection,getString(R.string.games_apps));
         gameImportButton=button(getString(R.string.import_game),v->pickGame());
         gameSection.addView(gameImportButton);
+        heading(gameSection,getString(R.string.shared_title));
+        sharedState=label("",13); gameSection.addView(sharedState);
+        sharedButton=button(getString(R.string.shared_choose),v->pickSharedFolder()); gameSection.addView(sharedButton);
+        sharedRefreshButton=button(getString(R.string.shared_refresh),v->syncSharedFolder(sharedUri,false)); gameSection.addView(sharedRefreshButton);
+        sharedDisconnectButton=button(getString(R.string.shared_disconnect),v->disconnectSharedFolder()); gameSection.addView(sharedDisconnectButton);
+        TextView sharedHint=label(getString(R.string.shared_help),13); sharedHint.setPadding(0,dp(6),0,dp(10)); gameSection.addView(sharedHint);
         chooseButton = button(getString(R.string.select_exe),v -> chooseExecutable()); gameSection.addView(chooseButton);
         selection = label("",14); selection.setPadding(0,dp(6),0,dp(12)); gameSection.addView(selection);
         profileButton=button(getString(R.string.select_profile),v->chooseInputProfile(false));
@@ -449,7 +480,7 @@ public final class MainActivity extends AppCompatActivity {
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
     @Override protected void onResume() {
-        super.onResume(); visible=true; updateScreenFlag(); if(fullscreenDesktop) immersive(true); else applySystemBarAppearance();
+        super.onResume(); visible=true; updateScreenFlag(); if(fullscreenDesktop) immersive(true); else applySystemBarAppearance(); if(running)startGuestFrames();
     }
     @Override protected void onSaveInstanceState(Bundle out){
         super.onSaveInstanceState(out);
@@ -464,13 +495,13 @@ public final class MainActivity extends AppCompatActivity {
         }
     }
     @Override protected void onPause() {
-        releaseInputs(); visible=false; updateScreenFlag(); super.onPause();
+        releaseInputs(); visible=false; stopGuestFrames(); updateScreenFlag(); super.onPause();
     }
 
     @Override protected void onDestroy() {
         frameHandler.removeCallbacks(pollInstall);
         if (installing) cancelInstall();
-        frameHandler.removeCallbacks(pollFrame);
+        stopGuestFrames();
         releaseInputs();
         if (running) { try { NativeBridge.nativeStop(); } catch(Throwable ignored) {} }
         super.onDestroy();
@@ -519,7 +550,7 @@ public final class MainActivity extends AppCompatActivity {
             String error = null;
             try {
                 driveStore.recover();
-                executables = GuestImport.isPreparedTree(drive) ? GuestImport.listExecutables(drive) : Collections.emptyList();
+                executables = scanAllExecutables();
                 File[] orphanStages = getFilesDir().listFiles((d,n)->n.matches("((import|setup|toolkit)-[0-9a-fA-F-]{36}|setup-[0-9a-fA-F]{8})(\\.registry)?"));
                 if (orphanStages != null) for (File orphan : orphanStages) GuestImport.deleteTree(orphan);
                 configureInstallerToolkit();
@@ -543,6 +574,12 @@ public final class MainActivity extends AppCompatActivity {
         languageButton.setEnabled(!busy);
         if(pendingThemeUpdate&&!busy){pendingThemeUpdate=false; frameHandler.post(this::recreate);}
         if(cpuButton!=null)cpuButton.setEnabled(!busy && fexAvailable);
+        boolean shared=sharedAvailable();
+        sharedButton.setEnabled(!busy);
+        sharedRefreshButton.setEnabled(!busy&&sharedUri!=null&&SharedDownloads.hasReadGrant(getContentResolver(),sharedUri));
+        sharedDisconnectButton.setEnabled(!busy&&sharedUri!=null);
+        sharedState.setText(shared?getString(R.string.shared_connected):
+            sharedUri!=null?getString(R.string.shared_missing):getString(R.string.shared_not_connected));
         importButton.setEnabled(!busy); gameImportButton.setEnabled(!busy && desktopExecutable()!=null);
         isoButton.setEnabled(!busy);
         productKey.setEnabled(!busy && NativeBridge.installerAvailable());
@@ -560,7 +597,7 @@ public final class MainActivity extends AppCompatActivity {
         profileButton.setText(valid?getString(R.string.input_profile_prefix)+profileLabel(profileFor(selected)):getString(R.string.select_profile));
         mouseButton.setText(getString(R.string.controls_prefix)+profileLabel(runProfile));
         launchButton.setEnabled(!busy && valid && NativeBridge.available()); fullscreenLaunchButton.setEnabled(!busy && valid && NativeBridge.available());
-        if (valid) selection.setText("C:\\" + selected.replace('/','\\'));
+        if (valid) selection.setText(guestPath(selected));
         else selection.setText(GuestImport.isPreparedTree(drive) ? executables.size()+getString(R.string.exe_found) : getString(R.string.no_drive));
     }
 
@@ -649,7 +686,7 @@ public final class MainActivity extends AppCompatActivity {
                     if(test.exists() || !pending.renameTo(test)) throw new IOException(getString(R.string.diagnostic_install));
                 } finally { if(pending.exists()) pending.delete(); }
             }
-            executables=GuestImport.listExecutables(drive);
+            executables=scanAllExecutables();
             launchExecutable(path,true);
         } catch(IOException e) { detail.setText(getString(R.string.graphics_unavailable)+e.getMessage()); }
     }
@@ -714,7 +751,7 @@ public final class MainActivity extends AppCompatActivity {
                 if(!newJournal.isFile()) throw new IOException(getString(R.string.installer_no_registry));
                 driveStore.promote(dest,newJournal);
                 promoted=true;
-                executables=installed;
+                executables=scanAllExecutables();
                 selected=null;
                 getPreferences(MODE_PRIVATE).edit().remove("exe").apply();
             } catch(Throwable e) { error=IsoImport.redact(e.toString()); }
@@ -753,7 +790,7 @@ public final class MainActivity extends AppCompatActivity {
                 try(InputStream in=getContentResolver().openInputStream(uri)) {
                     if(in==null)throw new IOException(getString(R.string.open_document_failed));
                     File game=GameImport.install(in,name,drive,stage,(count,bytes)->runOnUiThread(()->detail.setText(getString(R.string.importing)+bytes/(1024*1024)+getString(R.string.mib))));
-                    executables=GuestImport.listExecutables(drive);
+                    executables=scanAllExecutables();
                     List<String> programs=GuestImport.listExecutables(game);
                     if(programs.size()==1){
                         selected=game.getAbsolutePath().substring(drive.getAbsolutePath().length()+1).replace((char)92,'/')+"/"+programs.get(0);
@@ -764,6 +801,66 @@ public final class MainActivity extends AppCompatActivity {
             } catch(Exception e){msg=getString(R.string.game_import_failed)+e.getMessage();}
             final String result=msg;
             runOnUiThread(()->{busy=false;refresh();detail.setText(result);});
+        });
+    }
+
+    private boolean sharedAvailable(){
+        return sharedRoot!=null&&sharedRoot.isDirectory()&&SharedDownloads.hasReadGrant(getContentResolver(),sharedUri);
+    }
+    private List<String> scanAllExecutables() throws IOException {
+        List<String> result=new ArrayList<>();
+        if(GuestImport.isPreparedTree(drive))result.addAll(GuestImport.listExecutables(drive));
+        if(sharedAvailable())for(String exe:GuestImport.listExecutables(sharedRoot))result.add("D:/"+exe);
+        return result;
+    }
+    private boolean sharedExe(String exe){return exe!=null&&exe.startsWith("D:/");}
+    private String guestPath(String exe){
+        if(sharedExe(exe))return exe.replace('/','\\');
+        return "C:\\"+exe.replace('/','\\');
+    }
+    private void pickSharedFolder(){
+        if(busy)return;
+        Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION|Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
+        intent.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI,
+            Uri.parse("content://com.android.externalstorage.documents/document/primary%3ADownload"));
+        startActivityForResult(intent,PICK_SHARED);
+    }
+    private void syncSharedFolder(Uri uri,boolean newGrant){
+        if(uri==null||busy)return;
+        if(!SharedDownloads.hasReadGrant(getContentResolver(),uri)){
+            detail.setText(getString(R.string.shared_missing));return;
+        }
+        final Uri previous=sharedUri;
+        busy=true;refresh();detail.setText(getString(R.string.shared_syncing));
+        worker.execute(()->{
+            String result;
+            try{
+                SharedDownloads.sync(getContentResolver(),uri,sharedRoot,(count,bytes)->
+                    runOnUiThread(()->detail.setText(getString(R.string.shared_syncing)+" "+count+" / "+bytes/(1024*1024)+getString(R.string.mib))));
+                sharedUri=uri;
+                getPreferences(MODE_PRIVATE).edit().putString("shared_download_tree",uri.toString()).commit();
+                if(previous!=null&&!previous.equals(uri))try{getContentResolver().releasePersistableUriPermission(previous,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception ignored){}
+                executables=scanAllExecutables();
+                result=getString(R.string.shared_connected);
+            }catch(Exception e){
+                if(newGrant&&(previous==null||!previous.equals(uri)))try{getContentResolver().releasePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception ignored){}
+                result=getString(R.string.shared_error)+e.getMessage();
+            }
+            final String message=result;
+            runOnUiThread(()->{busy=false;refresh();detail.setText(message);});
+        });
+    }
+    private void disconnectSharedFolder(){
+        if(busy||sharedUri==null)return;
+        Uri old=sharedUri;sharedUri=null;
+        getPreferences(MODE_PRIVATE).edit().remove("shared_download_tree").commit();
+        try{getContentResolver().releasePersistableUriPermission(old,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception ignored){}
+        busy=true;refresh();
+        worker.execute(()->{
+            try{if(sharedRoot.exists())GuestImport.deleteTree(sharedRoot);executables=scanAllExecutables();}
+            catch(IOException ignored){}
+            runOnUiThread(()->{busy=false;refresh();detail.setText(getString(R.string.shared_not_connected));});
         });
     }
 
@@ -778,6 +875,14 @@ public final class MainActivity extends AppCompatActivity {
         super.onActivityResult(request, result, data);
         if (result != RESULT_OK || data == null || data.getData() == null) return;
         if (busy) return;
+        if(request==PICK_SHARED){
+            Uri uri=data.getData();
+            try{
+                getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                syncSharedFolder(uri,true);
+            }catch(Exception e){detail.setText(getString(R.string.shared_error)+e.getMessage());}
+            return;
+        }
         if(request==PICK_ISO) {
             selectedIso=data.getData();
             String name=getString(R.string.iso_document_selected);
@@ -810,7 +915,7 @@ public final class MainActivity extends AppCompatActivity {
                 File importedJournal=DriveStore.findArchivedJournal(stage,imported);
                 driveStore.promote(imported,importedJournal);
                 promoted=true;
-                executables=newlyFound;
+                executables=scanAllExecutables();
                 selected=null;
                 getPreferences(MODE_PRIVATE).edit().remove("exe").apply();
             } catch (Exception e) { error=e.toString(); }
@@ -892,11 +997,11 @@ public final class MainActivity extends AppCompatActivity {
         return exe!=null && "WINDOWS/EXPLORER.EXE".equalsIgnoreCase(exe);
     }
     private InputProfile profileFor(String exe){
-        if(exe==null||isExplorer(exe))return InputProfile.DESKTOP;
-        return InputProfile.parse(getPreferences(MODE_PRIVATE).getString("input_profile:"+exe.toLowerCase(Locale.ROOT),null),InputProfile.DIRECT);
+        if(exe==null)return InputProfile.DESKTOP;
+        return InputProfile.parse(getPreferences(MODE_PRIVATE).getString("input_profile:"+exe.toLowerCase(Locale.ROOT),null),isExplorer(exe)?InputProfile.DESKTOP:InputProfile.DIRECT);
     }
     private void saveProfile(String exe,InputProfile p){
-        if(exe!=null&&!isExplorer(exe))
+        if(exe!=null)
             getPreferences(MODE_PRIVATE).edit().putString("input_profile:"+exe.toLowerCase(Locale.ROOT),p.name()).apply();
     }
     private void chooseInputProfile(boolean active){
@@ -925,7 +1030,7 @@ public final class MainActivity extends AppCompatActivity {
         try{NativeBridge.nativeKey(vk,ch,down);}catch(Throwable ignored){}
     }
     private void releaseInputs(){
-        touchMouse.cancel();relativeTouch.cancel();
+        gesturePointer.cancel();relativeTouch.cancel();
         if(gameOverlay!=null)gameOverlay.releaseAll();
         if(overlayMouseButtons!=0){overlayMouseButtons=0;sendRelative(0,0,0);}
     }
@@ -950,8 +1055,21 @@ public final class MainActivity extends AppCompatActivity {
         if(!running||scrollMode||frameWidth<=0||frameHeight<=0||!e.isFromSource(InputDevice.SOURCE_MOUSE))return false;
         int[] point=map(e.getX(),e.getY());if(point==null)return false;
         int b=e.getButtonState(),mask=((b&MotionEvent.BUTTON_PRIMARY)!=0?1:0)|((b&MotionEvent.BUTTON_SECONDARY)!=0?2:0)|((b&MotionEvent.BUTTON_TERTIARY)!=0?4:0);
-        try{NativeBridge.nativePointer(point[0],point[1],mask);}catch(Throwable ignored){}
+        try{
+            NativeBridge.nativePointer(point[0],point[1],mask);
+            if(e.getActionMasked()==MotionEvent.ACTION_SCROLL)NativeBridge.nativeWheel(Math.round(e.getAxisValue(MotionEvent.AXIS_VSCROLL)*120));
+        }catch(Throwable ignored){}
         return true;
+    }
+    private float guestScale(){return Math.max(0.001f,Math.min((float)preview.getWidth()/frameWidth,(float)preview.getHeight()/frameHeight));}
+    private void moveGesture(MotionEvent e){
+        int first=gesturePointer.primary(), second=gesturePointer.secondary();
+        int f=first<0?-1:e.findPointerIndex(first),q=second<0?-1:e.findPointerIndex(second);
+        if(f<0&&q<0)return;
+        float x=f<0?0:e.getX(f),y=f<0?0:e.getY(f);
+        int[] point=f<0?new int[]{0,0}:map(x,y);
+        if(point==null)return;
+        gesturePointer.move(f<0?-1:first,point[0],point[1],x,y,q<0?-1:second,q<0?0:e.getX(q),q<0?0:e.getY(q),guestScale());
     }
     private boolean onGuestPointer(MotionEvent e) {
         if(!running || scrollMode || frameWidth<=0 || frameHeight<=0) return false;
@@ -962,38 +1080,38 @@ public final class MainActivity extends AppCompatActivity {
             if(runProfile.overlay())relativeTouch.down(e.getPointerId(index),e.getX(index),e.getY(index));
             else{
                 int[] point=map(e.getX(index),e.getY(index));
-                if(point!=null)touchMouse.down(e.getPointerId(index),point[0],point[1],e.getX(index),e.getY(index),
-                    ViewConfiguration.get(this).getScaledTouchSlop(),runProfile==InputProfile.DESKTOP);
+                if(point!=null)gesturePointer.down(e.getPointerId(index),point[0],point[1],e.getX(index),e.getY(index),ViewConfiguration.get(this).getScaledTouchSlop(),guestScale(),e.getEventTime(),runProfile);
             }
             return true;
         }
         if(action==MotionEvent.ACTION_POINTER_DOWN){
-            if(!runProfile.overlay())touchMouse.secondDown();
+            if(!runProfile.overlay()){
+                int f=e.findPointerIndex(gesturePointer.primary());
+                if(f>=0)gesturePointer.secondDown(e.getPointerId(index),e.getX(index),e.getY(index),e.getX(f),e.getY(f),e.getEventTime());
+            }
             return true;
         }
         if(action==MotionEvent.ACTION_MOVE){
-            int id=runProfile.overlay()?relativeTouch.primary():touchMouse.primary();
-            int i=id<0?-1:e.findPointerIndex(id);
-            if(i>=0){
-                if(runProfile.overlay()){
-                    float scale=Math.min((float)preview.getWidth()/frameWidth,(float)preview.getHeight()/frameHeight);
-                    relativeTouch.move(id,e.getX(i),e.getY(i),scale);
-                } else {
-                    int[] point=map(e.getX(i),e.getY(i));
-                    if(point!=null)touchMouse.move(id,point[0],point[1],e.getX(i),e.getY(i));
-                }
-            }
+            if(runProfile.overlay()){
+                int i=e.findPointerIndex(relativeTouch.primary());
+                if(i>=0)relativeTouch.move(relativeTouch.primary(),e.getX(i),e.getY(i),guestScale());
+            }else moveGesture(e);
             return true;
         }
         if(action==MotionEvent.ACTION_UP || action==MotionEvent.ACTION_POINTER_UP){
             int id=e.getPointerId(index);
             if(runProfile.overlay())relativeTouch.up(id);
-            else {int[] point=map(e.getX(index),e.getY(index));if(point!=null)touchMouse.up(id,point[0],point[1],action==MotionEvent.ACTION_UP);else touchMouse.cancel();}
+            else{
+                if(gesturePointer.secondary()>=0)moveGesture(e);
+                int[] point=map(e.getX(index),e.getY(index));
+                if(point!=null)gesturePointer.up(id,point[0],point[1],e.getX(index),e.getY(index),action==MotionEvent.ACTION_UP,e.getEventTime());
+                else gesturePointer.cancel();
+            }
             if(action==MotionEvent.ACTION_UP){preview.getParent().requestDisallowInterceptTouchEvent(false);preview.performClick();}
             return true;
         }
         if(action==MotionEvent.ACTION_CANCEL){
-            touchMouse.cancel();relativeTouch.cancel();preview.getParent().requestDisallowInterceptTouchEvent(false);
+            gesturePointer.cancel();relativeTouch.cancel();preview.getParent().requestDisallowInterceptTouchEvent(false);
         }
         return true;
     }
@@ -1104,23 +1222,25 @@ public final class MainActivity extends AppCompatActivity {
     private void launchExecutable(String exe, boolean desktop) {
         if (!NativeBridge.available() || exe == null || busy || !executables.contains(exe)) return;
 
-        activeExe=exe;runProfile=profileFor(exe);overlayMouseButtons=0;touchMouse.cancel();relativeTouch.cancel();
+        activeExe=exe;runProfile=profileFor(exe);overlayMouseButtons=0;gesturePointer.cancel();relativeTouch.cancel();
         busy=true; running=true; NativeBridge.nativeResetFrame(); frameStamp=0; liveFrame=null; livePixels=null; frameWidth=frameHeight=0; scrollMode=false; touchModeButton.setText(getString(R.string.touch_mouse)); stopButton.setEnabled(true); refresh(); preview.setVisibility(View.GONE); preview.setImageDrawable(null);
         final boolean fullscreen=desktop||runProfile.overlay();
         final int[] guestMode=fullscreen?phoneGuestMode():new int[]{800,600};
-        if(fullscreen)enterDesktopFullscreen(); frameHandler.postDelayed(pollFrame,300);
-        detail.setText(getString(R.string.running_c)+exe.replace('/','\\')+" …");
+        if(fullscreen)enterDesktopFullscreen(); startGuestFrames();
+        detail.setText(getString(R.string.running_program)+guestPath(exe)+" .");
         worker.execute(() -> {
             String message;
             Bitmap frame=null;
             try {
-                File chosen=new File(drive,exe);
-                if (!chosen.isFile() || !chosen.getCanonicalPath().startsWith(drive.getCanonicalPath()+File.separator))
+                File base=sharedExe(exe)?sharedRoot:drive;
+                if(sharedExe(exe)&&!sharedAvailable())throw new IOException(getString(R.string.shared_missing));
+                File chosen=new File(base,sharedExe(exe)?exe.substring(3):exe);
+                if (!chosen.isFile() || !chosen.getCanonicalPath().startsWith(base.getCanonicalPath()+File.separator))
                     throw new IOException(getString(R.string.exe_unavailable));
                 if (!output.isDirectory() && !output.mkdirs()) throw new IOException(getString(R.string.output_folder));
                 File png = new File(output,"frame.png");
                 if (png.exists() && !png.delete()) throw new IOException(getString(R.string.stale_frame));
-                int code = NativeBridge.nativeRunInteractive(drive.getAbsolutePath(),"C:\\"+exe.replace('/','\\'), output.getAbsolutePath(),guestMode[0],guestMode[1]);
+                int code = NativeBridge.nativeRunInteractive(drive.getAbsolutePath(),guestPath(exe),output.getAbsolutePath(),guestMode[0],guestMode[1],sharedAvailable()?sharedRoot.getAbsolutePath():null);
                 String nativeStatus = localizedStatus(NativeBridge.nativeStatus());
                 message=getString(R.string.native_returned)+code+".\n"+nativeStatus;
                 if (png.isFile()) {
@@ -1134,7 +1254,7 @@ public final class MainActivity extends AppCompatActivity {
             final String m=message; final Bitmap b=frame;
             runOnUiThread(()->{
                 detail.setText(m); if (b!=null) { preview.setImageBitmap(b); preview.setVisibility(View.VISIBLE); }
-                releaseInputs(); running=false; frameHandler.removeCallbacks(pollFrame); busy=false; leaveDesktopFullscreen(); activeExe=null; refresh();
+                releaseInputs(); running=false; stopGuestFrames(); busy=false; leaveDesktopFullscreen(); activeExe=null; refresh();
             });
         });
     }

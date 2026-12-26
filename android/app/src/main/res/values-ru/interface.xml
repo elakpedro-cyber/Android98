@@ -13,7 +13,7 @@
     <string name="windows_setup_import" formatted="false">"Установка / импорт Windows"</string>
     <string name="hide_diagnostics" formatted="false">"Скрыть диагностику"</string>
     <string name="advanced_diagnostics" formatted="false">"Дополнительно / диагностика"</string>
-    <string name="version_subtitle" formatted="false">"Android ARM64 / 0.4.1 бета"</string>
+    <string name="version_subtitle" formatted="false">"Android ARM64 / 0.4.2 бета"</string>
     <string name="appearance_prefix" formatted="false">"Тема: "</string>
     <string name="start_windows" formatted="false">"Запустить Windows 98"</string>
     <string name="intro" formatted="false">"Запускайте программы Windows 98 SE на ARM64. Для установки используйте свой ISO и ключ продукта или импортируйте готовый диск."</string>
@@ -37,7 +37,7 @@
     <string name="select_profile" formatted="false">"Профиль управления: выберите EXE"</string>
     <string name="run_exe" formatted="false">"Запустить EXE"</string>
     <string name="run_fullscreen" formatted="false">"Запустить EXE на весь экран"</string>
-    <string name="controls_help" formatted="false">"Экспериментальная среда выполнения. Графика и ввод работают в поддерживаемых программах. Рабочий стол: одно касание — ЛКМ, второе касание — ПКМ в точке первого пальца, перетаскивание — перемещение окон. Для каждой игры можно выбрать прямое касание или экранные кнопки. Свайп «Назад» или кнопка «Назад» Android открывает и закрывает меню. Режим «Прокрутка» позволяет прокручивать страницу. Звук и полная эмуляция оборудования не гарантируются."</string>
+    <string name="controls_help" formatted="false">"Экспериментальная среда выполнения. Графика и ввод работают в поддерживаемых программах. Рабочий стол: одно касание — ЛКМ, второе касание — ПКМ в точке первого пальца, перетаскивание — перемещение окон. Курсор: движение пальца как на трекпаде, тап — ЛКМ, тап двумя пальцами — ПКМ. Свайп двумя пальцами — прокрутка в профилях Курсор, Рабочий стол и Прямое касание. Для каждой игры можно выбрать прямое касание или экранные кнопки. Свайп «Назад» или кнопка «Назад» Android открывает и закрывает меню. Режим «Прокрутка» позволяет прокручивать страницу. Звук и полная эмуляция оборудования не гарантируются."</string>
     <string name="test_cpu" formatted="false">"Проверить x86"</string>
     <string name="test_gpu" formatted="false">"Проверить Vulkan"</string>
     <string name="test_d3d6" formatted="false">"Проверить Direct3D 6"</string>
@@ -127,7 +127,7 @@
     <string name="exe_files" formatted="false">" файлов EXE."</string>
     <string name="import_failed" formatted="false">"Ошибка импорта. Прежний диск сохранён."</string>
     <string name="search_exe" formatted="false">"Поиск по имени файла или пути"</string>
-    <string name="guest_executable" formatted="false">"Программа Windows (диск C:)"</string>
+    <string name="guest_executable" formatted="false">"Программа Windows (C: / D:)"</string>
     <string name="keyboard_unavailable" formatted="false">"Клавиатура Windows недоступна: "</string>
     <string name="input_profile" formatted="false">"Профиль управления"</string>
     <string name="hide" formatted="false">"Скрыть"</string>
@@ -188,4 +188,17 @@
     <string name="native_setup_tools" formatted="false">"Установщик: FAT и OCR проверены"</string>
     <string name="native_setup_bios" formatted="false">"Установщик: запуск BIOS QEMU и получение кадра проверены"</string>
     <string name="native_renderer" formatted="false">"; рендерер: "</string>
+    <string name="profile_cursor" formatted="false">"Курсор (трекпад)"</string>
+    <string name="running_program" formatted="false">"Запуск "</string>
+    <string name="shared_title" formatted="false">"Общая папка (диск D:)"</string>
+    <string name="shared_choose" formatted="false">"Выбрать папку в Загрузках"</string>
+    <string name="shared_refresh" formatted="false">"Обновить общую папку"</string>
+    <string name="shared_disconnect" formatted="false">"Отключить общую папку"</string>
+    <string name="shared_syncing" formatted="false">"Копирование выбранной папки…"</string>
+    <string name="shared_connected" formatted="false">"Общая папка подключена как D: (только чтение)."</string>
+    <string name="shared_missing" formatted="false">"Общая папка недоступна. Выберите её заново."</string>
+    <string name="shared_not_connected" formatted="false">"Общая папка не подключена."</string>
+    <string name="shared_error" formatted="false">"Ошибка общей папки: "</string>
+    <string name="shared_help" formatted="false">"Выберите папку внутри «Загрузок». Neo98 создаёт локальную копию на диске D: только для чтения. После изменений нажмите «Обновить». ZIP, сеть и полный доступ к хранилищу не нужны. Если игре нужна запись, скопируйте её папку с D: на C: в Windows."</string>
+    <string name="shared_filename_error" formatted="false">"В папке есть неподдерживаемые имена или превышен лимит размера."</string>
 </resources>
