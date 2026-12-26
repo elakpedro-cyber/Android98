@@ -130,3 +130,9 @@ The pure Java test classes in android/tests cover ZIP import and touch/key mappi
 - Each finger is assigned on touch-down to either its individual overlay control or the relative mouse. Holding a control first no longer steals a subsequent camera gesture, and moving a camera first does not suppress later button presses.
 - Ownership stays stable while dragging. Releasing the active free finger rebases to another already-held free finger without a jump; cancellation, focus loss and menu transitions release controls. Desktop/direct-touch profiles and native CPU runtime are unchanged.
 - Regression: GameTouchRouterTest checks both touch orders, two held controls plus camera, pointer handoff, duplicate events and cancel. Existing touch/profile, layout and control reference-count tests pass.
+
+## 0.4.18 Android energy efficiency
+- Retain the last complete USER frame when the authoritative generation and dimensions are unchanged; still check new frames at the detected 30–165 Hz cadence and periodically revalidate pixels. Console/blackout always use the full publication path. No new FPS cap.
+- When the root and every guest child are blocked, wait for input/stop/rate changes or the next frame deadline, bounded to 1 ms for timed/network waits and 4 ms for pure input waits. Never intentionally sleep a runnable guest.
+- Filter only repeated successful DirectDraw frame-access and routine nonblocking Winsock receive logs on the quiet Android route, preserving actual errors, guest diagnostics and verbose desktop logging.
+- OnePlus ZDoom 1.22 host waiting for second player, identical 165 Hz setting: 8 process CPU samples mean approximately 109% to 22%; 1552 of 1626 producer slots retained the frame. Full-game battery temperature requires a longer controlled comparison. ARM64 publication test and 16 log-filter checks pass; 165 Hz timing tests preserve all 35 changing samples in a simulated second.

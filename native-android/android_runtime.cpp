@@ -17,12 +17,14 @@
 #include <chrono>
 #include <atomic>
 #include <deque>
+#include <condition_variable>
 #include <sstream>
 #include <iomanip>
 #include <fstream>
 
 namespace {
 std::mutex run_mutex, status_mutex, input_mutex;
+std::condition_variable input_wakeup;
 std::mutex lan_info_mutex;
 bool lan_session_active=false;
 std::string lan_session_info, last_idle_lan_info;
@@ -143,6 +145,7 @@ void Queue(InputEvent event)
         input_queue.push_back(event);
     if(fast_cursor.active && (event.kind==InputEvent::Pointer||event.kind==InputEvent::Relative))
         ReplayCursorLocked();
+    input_wakeup.notify_one();
 }
 void DrainInput(X86::Application &app)
 {
@@ -298,6 +301,8 @@ static int Run(const char *drive_c, const char *guest_exe, const char *output_di
     using AndroidFrame::Clock;
     const auto frames_start=Clock::now();
     AndroidFrame::Pacer pacer(frames_start,requested_refresh_hz.load(std::memory_order_relaxed));
+    AndroidFrame::FrameReuse reuse;
+    const auto initial_skipped_logs=LinuxHost::routine_log_skipped.load(std::memory_order_relaxed);
     AndroidFrame::Timing pump_time, sync_time, render_time, publish_time, frame_time, late_time;
     std::uint64_t missed_slots=0, rate_changes=0;
     auto report_at=frames_start+std::chrono::seconds(5), last_report=frames_start;
@@ -316,6 +321,8 @@ static int Run(const char *drive_c, const char *guest_exe, const char *output_di
            <<"{\"target_hz\":"<<pacer.Rate()<<",\"rate_changes\":"<<rate_changes<<",\"elapsed_s\":"<<seconds
            <<",\"compositions\":"<<frame_time.count
            <<",\"valid_frames\":"<<c.valid<<",\"changed_frames\":"<<c.changed
+           <<",\"reused_frames\":"<<c.reused
+           <<",\"quiet_log_skipped\":"<<(LinuxHost::routine_log_skipped.load(std::memory_order_relaxed)-initial_skipped_logs)
            <<",\"jni_copies\":"<<c.copies<<",\"jni_bytes\":"<<c.copied_bytes
            <<",\"missed_slots\":"<<missed_slots
            <<",\"compose_hz\":"<<hz(frame_time.count,seconds)
@@ -353,7 +360,7 @@ static int Run(const char *drive_c, const char *guest_exe, const char *output_di
     {
         if (interactive) DrainInput(*session.app);
         const auto pump_start=Clock::now();
-        session.app->Pump(8);
+        const auto pump_state=session.app->Pump(8);
         if(interactive) pump_time.Add(Clock::now()-pump_start);
         if(!shell_ready && User::FindWindow("Shell_TrayWnd",nullptr) && User::FindWindow("Progman",nullptr)){
             shell_ready=true;
@@ -377,10 +384,18 @@ static int Run(const char *drive_c, const char *guest_exe, const char *output_di
             render_time.Add(render_end-sync_end);
             int w=0,h=0;
             const auto *pixels=reinterpret_cast<const unsigned char*>(console);
-            if(pixels){w=800;h=600;}else { pixels=User::Pixels(); User::PixelsSize(w,h); }
-            // Some guests briefly have no materialized surface on startup.
-            // The UI retains its last good picture until the next one.
-            if(AndroidFrame::Publish(pixels,w,h)) {
+            if(pixels){w=800;h=600;}else User::PixelsSize(w,h);
+            bool published=false;
+            if(reuse.CanReuse(User::FrameSerial(),w,h,frame_start,console!=nullptr))
+                published=AndroidFrame::Retain(w,h);
+            if(!published){
+                if(!pixels){pixels=User::Pixels();User::PixelsSize(w,h);}
+                // Some guests briefly have no materialized surface on startup.
+                // Keep the last good picture; only remember successful samples.
+                published=AndroidFrame::Publish(pixels,w,h);
+                if(published)reuse.Sampled(User::FrameSerial(),w,h,frame_start,console!=nullptr);
+            }
+            if(published) {
                 Gdi::POINT at{};User::CursorPosition(&at);
                 const auto bounds=CursorBounds(w,h);
                 std::lock_guard<std::mutex> cursor_lock(input_mutex);
@@ -398,8 +413,25 @@ static int Run(const char *drive_c, const char *guest_exe, const char *output_di
             metrics(false);
             report_at=Clock::now()+std::chrono::seconds(5);
         }
-        if (X86::Application::SessionWaitingForInput()) {
-            if (!interactive && !observe && User::LiveWindows()) break;
+        // A wrapper application (or a game calling Sleep/recv) can be idle
+        // while a child is runnable. Merely checking the parent would throttle
+        // games; verify the entire guest session has no runnable thread.
+        if(interactive && pump_state==X86::Application::Idle && !session.app->SystemRunnable()) {
+            const bool input_wait=X86::Application::SessionWaitingForInput();
+            // The input-only case has no pending network wait or deadline.
+            // Timed waits and network events are polled at most 1ms later.
+            // A runnable guest is never artificially slept.
+            const auto now=Clock::now();
+            const auto wake=std::min(pacer.Next(),now+std::chrono::milliseconds(input_wait?4:1));
+            if(wake>now){
+                std::unique_lock<std::mutex> lock(input_mutex);
+                input_wakeup.wait_until(lock,wake,[&]{
+                    return !input_queue.empty()||stop_requested.load(std::memory_order_relaxed)
+                        ||requested_refresh_hz.load(std::memory_order_relaxed)!=pacer.Rate();
+                });
+            }
+        } else if(!interactive && X86::Application::SessionWaitingForInput()) {
+            if (!observe && User::LiveWindows()) break;
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
     }
@@ -498,7 +530,10 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_neo98_android_NativeBridge_nativeL
 extern "C" JNIEXPORT void JNICALL Java_org_neo98_android_NativeBridge_nativeSetRefreshRate(
     JNIEnv *, jclass, jfloat hz)
 {
-    if(AndroidFrame::ValidRefreshRate(hz))requested_refresh_hz.store(hz,std::memory_order_relaxed);
+    if(AndroidFrame::ValidRefreshRate(hz)){
+        const auto old=requested_refresh_hz.exchange(hz,std::memory_order_relaxed);
+        if(old!=hz) input_wakeup.notify_one();
+    }
 }
 extern "C" JNIEXPORT void JNICALL Java_org_neo98_android_NativeBridge_nativeSetFastCursorEnabled(
     JNIEnv *, jclass, jboolean enabled)
@@ -524,6 +559,7 @@ extern "C" JNIEXPORT jlong JNICALL Java_org_neo98_android_NativeBridge_nativeCop
 extern "C" JNIEXPORT void JNICALL Java_org_neo98_android_NativeBridge_nativeStop(JNIEnv *, jobject)
 {
     stop_requested = true;
+    input_wakeup.notify_one();
 }
 extern "C" JNIEXPORT void JNICALL Java_org_neo98_android_NativeBridge_nativePointer(
     JNIEnv *, jobject, jint x, jint y, jint buttons)

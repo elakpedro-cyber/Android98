@@ -33,6 +33,10 @@
 #include <android/log.h>
 #endif
 
+#ifdef __ANDROID__
+#include "android_quiet_log.h"
+#include <atomic>
+#endif
 namespace LinuxHost
 {
 struct Options
@@ -175,11 +179,19 @@ inline void Help(bool window)
                      "  F11 toggles full screen.");
 }
 inline bool verbose = false;
+#ifdef __ANDROID__
+inline std::atomic<std::uint64_t> routine_log_skipped{0};
+#endif
 // --quiet leaves out the line of every API call, as on macOS; what the
 // runtime has to say beyond those stays in the log.
 inline void Log(const char *line)
 {
     if (!verbose && !strncmp(line, "APP ", 4)) return;
+#ifdef __ANDROID__
+    if (!verbose && AndroidQuietLog::Routine(line)) {
+        routine_log_skipped.fetch_add(1,std::memory_order_relaxed);return;
+    }
+#endif
     fprintf(stderr, "%s\n", line); fflush(stderr);
 #ifdef __ANDROID__
     __android_log_write(ANDROID_LOG_INFO, "Neo98Guest", line);

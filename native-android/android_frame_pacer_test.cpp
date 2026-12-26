@@ -75,5 +75,23 @@ int main() {
     timing.Add(Ns{2000000});
     timing.Add(Ns{4000000});
     assert(timing.count==2 && timing.total==6000000 && timing.MeanMs()==3 && timing.MaxMs()==4);
+    FrameReuse reuse;
+    assert(!reuse.CanReuse(42,1280,581,start,false));
+    unsigned reused=0,samples=0;
+    for(unsigned slot=0;slot<165;slot++){
+        const auto now=start+Pacer::Period(165)*slot;
+        const unsigned serial=42+slot*35/165; // a 35 FPS producer
+        if(reuse.CanReuse(serial,1280,581,now,false))++reused;
+        else {++samples;reuse.Sampled(serial,1280,581,now,false);}
+    }
+    assert(samples==35&&reused==130);
+    assert(!reuse.CanReuse(77,1280,581,start+std::chrono::seconds(1),false)); // changed
+    reuse.Sampled(100,1280,581,start,false);
+    assert(reuse.CanReuse(100,1280,581,start+std::chrono::milliseconds(249),false));
+    assert(!reuse.CanReuse(100,1280,581,start+std::chrono::milliseconds(250),false));
+    assert(!reuse.CanReuse(100,640,400,start,false));
+    assert(!reuse.CanReuse(100,1280,581,start,true)); // console/blackout
+    reuse.Sampled(100,800,600,start,true);
+    assert(!reuse.CanReuse(100,800,600,start,false)); // transition to USER
     std::puts("Android frame pacing: 18000 phase-locked 60/120/165Hz slots, overruns, live rate switches, validation, timing PASS");
 }

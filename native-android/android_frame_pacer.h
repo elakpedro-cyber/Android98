@@ -39,6 +39,7 @@ public:
         return true;
     }
     bool Due(Clock::time_point now) const { return now >= next; }
+    Clock::time_point Next() const { return next; }
     Clock::duration Lateness(Clock::time_point now) const { return now - next; }
     std::uint64_t Complete(Clock::time_point now) {
         next += interval;
@@ -51,6 +52,25 @@ private:
     Clock::time_point next;
     float rate=default_refresh_hz;
     Ns interval{};
+};
+// Producer serial is authoritative for USER's complete frame (including
+// composed cursor and mode changes). Do not re-scan megabytes of unchanged
+// pixels on every high-refresh slot. A periodic full sample is a conservative
+// safeguard for older guest drivers; console/blackout always use Publish.
+class FrameReuse {
+    bool known=false;
+    unsigned serial=0;
+    int w=0,h=0;
+    Clock::time_point sampled{};
+public:
+    bool CanReuse(unsigned s,int width,int height,Clock::time_point now,bool console) const {
+        return !console && known && width>0 && height>0 && s==serial &&
+               width==w && height==h && now-sampled < std::chrono::milliseconds(250);
+    }
+    void Sampled(unsigned s,int width,int height,Clock::time_point now,bool console) {
+        known=!console && width>0 && height>0;
+        serial=s;w=width;h=height;sampled=now;
+    }
 };
 struct Timing {
     std::uint64_t total=0, max=0, count=0;

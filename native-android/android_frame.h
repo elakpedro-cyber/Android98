@@ -19,7 +19,7 @@ inline std::vector<std::uint32_t> bgra;
 inline std::vector<jint> argb;
 inline unsigned width=0,height=0,serial=0;
 struct Counters {
-    std::uint64_t valid=0, changed=0, copies=0, copied_bytes=0;
+    std::uint64_t valid=0, changed=0, copies=0, copied_bytes=0, reused=0;
     Timing copy_time;
     AndroidPerf::FrameIntervals intervals;
 };
@@ -48,6 +48,15 @@ inline bool Publish(const unsigned char *pixels,int w,int h) {
         width=w;height=h;++serial;++counts.changed;
     }
     ++counts.valid;
+    counts.intervals.Complete(Nanoseconds(Clock::now().time_since_epoch()));
+    return true;
+}
+// Keep producer cadence and timestamp metrics honest without a full-frame
+// memcmp or pixel copy when USER says exactly the same publication is live.
+inline bool Retain(int w,int h) {
+    std::lock_guard<std::mutex> lock(mutex);
+    if(w<=0||h<=0||width!=static_cast<unsigned>(w)||height!=static_cast<unsigned>(h)||bgra.empty())return false;
+    ++counts.valid;++counts.reused;
     counts.intervals.Complete(Nanoseconds(Clock::now().time_since_epoch()));
     return true;
 }

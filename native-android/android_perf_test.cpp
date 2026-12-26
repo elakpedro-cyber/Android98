@@ -67,9 +67,14 @@ int main(){
     assert(!AndroidFrame::Publish(bytes,0,1));
     assert(!AndroidFrame::Publish(nullptr,4,1));
     assert(AndroidFrame::Snapshot().valid==4);
+    assert(AndroidFrame::Retain(4,1));
+    c=AndroidFrame::Snapshot();
+    assert(c.valid==5&&c.changed==3&&c.reused==1);
+    assert(!AndroidFrame::Retain(2,2));
     AndroidFrame::Reset();
     c=AndroidFrame::Snapshot();
-    assert(c.valid==0&&c.changed==0&&c.intervals.MeanUs()==0);
+    assert(c.valid==0&&c.changed==0&&c.reused==0&&c.intervals.MeanUs()==0);
+    assert(!AndroidFrame::Retain(4,1));
 
     const auto cpu=ClockNs(CLOCK_PROCESS_CPUTIME_ID),wall=ClockNs(CLOCK_MONOTONIC);
     assert(cpu>=0&&wall>=0);
