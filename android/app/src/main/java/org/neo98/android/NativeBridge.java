@@ -18,6 +18,8 @@ final class NativeBridge {
     static native String nativeInstallStatus();
     static native void nativeCancelInstall();
     static native String nativeStatus();
+    static native boolean nativeFexAvailable();
+    static native boolean nativeSelectCpu(boolean fex);
     static native int nativeCpuSmoke();
     static native int nativeGpuSmoke();
     static native long nativeFrameInfo();

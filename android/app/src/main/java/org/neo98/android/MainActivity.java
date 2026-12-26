@@ -43,6 +43,8 @@ public final class MainActivity extends Activity {
     private Button importButton, gameImportButton, chooseButton, launchButton, fullscreenLaunchButton, desktopButton, stopButton, mouseButton, smokeButton, gpuSmokeButton, d3dProbeButton, graphicsProbeButton;
     private ImageView preview;
     private boolean busy, running;
+    private Button cpuButton;
+    private boolean fexAvailable,cpuFex;
     private EditText guestText;
     private LinearLayout controls, homeUi, homeContent;
     private ScrollView scroll;
@@ -76,6 +78,11 @@ public final class MainActivity extends Activity {
         driveStore=new DriveStore(getFilesDir());
         output = new File(getFilesDir(), "run_output");
         selected = getPreferences(MODE_PRIVATE).getString("exe", null);
+        try {
+            fexAvailable=NativeBridge.available() && NativeBridge.nativeFexAvailable();
+            cpuFex=fexAvailable && getPreferences(MODE_PRIVATE).getBoolean("cpu_fex",false);
+            if(NativeBridge.available() && !NativeBridge.nativeSelectCpu(cpuFex)) cpuFex=false;
+        } catch(Throwable ignored){ fexAvailable=false; cpuFex=false; }
         LinearLayout root=new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(0xfff1f0ed); 
         scroll = new ScrollView(this);
         LinearLayout ui = new LinearLayout(this); ui.setOrientation(LinearLayout.VERTICAL); ui.setPadding(dp(22),dp(28),dp(22),dp(28));
@@ -93,6 +100,9 @@ public final class MainActivity extends Activity {
         desktopButton=button("Start Windows 98",v->launchDesktop());
         desktopButton.setTextSize(19);
         ui.addView(desktopButton,new LinearLayout.LayoutParams(-1,dp(60)));
+        cpuButton=button(cpuLabel(),v->chooseCpu());
+        cpuButton.setVisibility(fexAvailable?View.VISIBLE:View.GONE);
+        ui.addView(cpuButton);
         gameImportButton=button("Import game EXE / ZIP",v->pickGame());
         ui.addView(gameImportButton);
         TextView intro = label("Install Windows 98 SE from your own setup ISO, or import an existing Neo98 drive. No operating system or licence is bundled. Installation files remain in private app storage.", 15);
@@ -266,6 +276,7 @@ public final class MainActivity extends Activity {
 
     private void refresh() {
         updateScreenFlag();
+        if(cpuButton!=null)cpuButton.setEnabled(!busy && fexAvailable);
         importButton.setEnabled(!busy); gameImportButton.setEnabled(!busy && desktopExecutable()!=null);
         isoButton.setEnabled(!busy);
         productKey.setEnabled(!busy && NativeBridge.installerAvailable());
@@ -284,6 +295,28 @@ public final class MainActivity extends Activity {
         else selection.setText(GuestImport.isPreparedTree(drive) ? executables.size()+" EXE files found" : "No prepared Windows drive installed");
     }
 
+    private String cpuLabel(){return cpuFex?"CPU: FEX (experimental)":"CPU: Unicorn (compatibility)";}
+    private void chooseCpu(){
+        if(busy||!fexAvailable)return;
+        final String[] choices={"Unicorn (compatibility)","FEX (experimental acceleration)"};
+        new AlertDialog.Builder(this).setTitle("x86 CPU engine")
+            .setSingleChoiceItems(choices,cpuFex?1:0,(dialog,i)->{
+                dialog.dismiss(); final boolean requested=i==1;
+                if(requested==cpuFex)return;
+                if(NativeBridge.nativeSelectCpu(requested)){
+                    cpuFex=requested;
+                    getPreferences(MODE_PRIVATE).edit().putBoolean("cpu_fex",cpuFex).apply();
+                    cpuButton.setText(cpuLabel()); detail.setText("CPU engine selected for the next guest.");
+                } else {
+                    new AlertDialog.Builder(this).setTitle("Restart Neo98")
+                        .setMessage("The CPU engine cannot be changed after a guest or diagnostic has started. Save the choice and close Neo98, then reopen it. Your Windows drive is kept.")
+                        .setPositiveButton("Save and close",(d,w)->{
+                            getPreferences(MODE_PRIVATE).edit().putBoolean("cpu_fex",requested).commit();
+                            finishAndRemoveTask(); android.os.Process.killProcess(android.os.Process.myPid());
+                        }).setNegativeButton("Cancel",null).show();
+                }
+            }).setNegativeButton("Cancel",null).show();
+    }
     private void cpuSmoke() {
         if (busy || !NativeBridge.available()) return;
         busy=true; refresh(); detail.setText("Executing x86 CPU diagnostic…");

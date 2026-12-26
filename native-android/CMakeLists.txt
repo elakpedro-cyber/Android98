@@ -108,3 +108,41 @@ if(NEO98_ANDROID_VULKAN)
     target_compile_definitions(neo98_android_gdi_tests PRIVATE NEO98_RUNTIME_CONTENT NEO98_WITH_VULKAN NEO98_VULKAN_SHADERS_HEADER="${SHADERS}")
     target_link_libraries(neo98_android_gdi_tests PRIVATE vulkan log)
 endif()
+# Optional pinned FEXCore built by tools/build_android_fex.ps1. Keep Unicorn
+# available for fallback and comparison; never select FEX without linking it.
+option(NEO98_ANDROID_FEX "Enable experimental FEX x86 engine" OFF)
+if(NEO98_ANDROID_FEX)
+    set(FEX_SOURCE "${ROOT}/build/fex-host/source")
+    set(FEX_BUILD "${ROOT}/build/fex-android")
+    set(FEX_LIBS
+        "${FEX_BUILD}/FEXCore/Source/libFEXCore.a"
+        "${FEX_BUILD}/FEXCore/Source/libFEXCore_Base.a"
+        "${FEX_BUILD}/FEXCore/Source/libJemallocDummy.a"
+        "${FEX_BUILD}/External/fmt/libfmt.a"
+        "${FEX_BUILD}/External/xxhash/cmake_unofficial/libxxhash.a"
+        "${FEX_BUILD}/External/SoftFloat-3e/libsoftfloat_3e.a"
+        "${FEX_BUILD}/External/cephes/libcephes_128bit.a"
+        "${FEX_BUILD}/External/tiny-json/libtiny-json.a")
+    foreach(lib IN LISTS FEX_LIBS)
+        if(NOT EXISTS "${lib}")
+            message(FATAL_ERROR "Missing FEX Android library: ${lib}")
+        endif()
+    endforeach()
+    add_library(neo98_fex_host OBJECT "${ROOT}/tools/host_fex_cpu.cpp")
+    set_property(TARGET neo98_fex_host PROPERTY CXX_STANDARD 20)
+    target_include_directories(neo98_fex_host PRIVATE
+        "${FEX_SOURCE}/FEXCore/include" "${FEX_BUILD}/include"
+        "${FEX_SOURCE}/External/fmt/include" "${FEX_SOURCE}/FEXHeaderUtils"
+        "${FEX_SOURCE}/External/unordered_dense/include")
+    target_compile_definitions(neo98_fex_host PRIVATE ARCHITECTURE_arm64=1 FEX_DISABLE_TELEMETRY=1)
+    target_compile_options(neo98_fex_host PRIVATE -O2)
+    target_sources(neo98_android PRIVATE $<TARGET_OBJECTS:neo98_fex_host>)
+    set_source_files_properties(android_runtime.cpp PROPERTIES COMPILE_DEFINITIONS NEO98_ANDROID_FEX=1)
+    target_link_libraries(neo98_android PRIVATE "-Wl,--start-group" ${FEX_LIBS} "-Wl,--end-group")
+    add_executable(neo98_android_fex_tests EXCLUDE_FROM_ALL android_fex_test.cpp
+        "${ROOT}/src/x86_cpu.cpp" "${ROOT}/src/x86_address_space.cpp" "${ROOT}/src/x86_cpu_unicorn.cpp"
+        $<TARGET_OBJECTS:neo98_fex_host>)
+    target_include_directories(neo98_android_fex_tests PRIVATE "${ROOT}/src")
+    target_compile_options(neo98_android_fex_tests PRIVATE -UNDEBUG -O2)
+    target_link_libraries(neo98_android_fex_tests PRIVATE unicorn dl log "-Wl,--start-group" ${FEX_LIBS} "-Wl,--end-group")
+endif()

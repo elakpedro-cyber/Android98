@@ -29,13 +29,24 @@
 #include <unordered_map>
 #include <cstdio>
 #include <cstring>
+#ifdef __APPLE__
 #include <mach/mach.h>
 #include <mach/mach_vm.h>
+#else
+#include "../src/linux_shared_memory.h"
+#include <sys/auxv.h>
+#include <asm/hwcap.h>
+#include <asm/sigcontext.h>
+#include <linux/memfd.h>
+#include <sys/syscall.h>
+#endif
 #include <vector>
 #include <pthread.h>
 #include <signal.h>
 #include <sys/mman.h>
+#ifdef __APPLE__
 #include <sys/sysctl.h>
+#endif
 #include <sys/ucontext.h>
 #include <unistd.h>
 
@@ -103,12 +114,36 @@ struct sigaction previous_segv, previous_bus;
 
 FEXCore::HostFeatures host_features;
 
+#ifdef __APPLE__
 bool Feature(const char *name)
 {
     int value = 0;
     size_t size = sizeof value;
     return sysctlbyname(name, &value, &size, nullptr, 0) == 0 && value;
 }
+#endif
+
+// Linux arm64 stores SIMD and fault syndrome in tagged signal records.
+#ifdef __ANDROID__
+_aarch64_ctx *SignalRecord(ucontext_t *uc, unsigned magic) {
+    auto *p=uc->uc_mcontext.__reserved;
+    auto *end=p+sizeof(uc->uc_mcontext.__reserved);
+    while(p+sizeof(_aarch64_ctx)<=end) {
+        auto *h=reinterpret_cast<_aarch64_ctx *>(p);
+        if(!h->magic || h->size<sizeof(*h) || h->size>size_t(end-p))break;
+        if(h->magic==magic)return h;
+        p+=h->size;
+    }
+    return nullptr;
+}
+uint64_t &HostPC(ucontext_t *uc){return reinterpret_cast<uint64_t &>(uc->uc_mcontext.pc);}
+uint64_t HostESR(ucontext_t *uc){auto *r=SignalRecord(uc,ESR_MAGIC);return r&&r->size>=sizeof(esr_context)?reinterpret_cast<esr_context*>(r)->esr:0;}
+void HostSetX25(ucontext_t *uc,uint64_t v){uc->uc_mcontext.regs[25]=v;}
+#else
+uint64_t &HostPC(ucontext_t *uc){return uc->uc_mcontext->__ss.__pc;}
+uint64_t HostESR(ucontext_t *uc){return uc->uc_mcontext->__es.__esr;}
+void HostSetX25(ucontext_t *uc,uint64_t v){uc->uc_mcontext->__ss.__x[25]=v;}
+#endif
 
 void LogMessage(LogMan::DebugLevels level, const char *message)
 {
@@ -172,6 +207,7 @@ void GlobalInit()
 
     auto &f = host_features;
     f.DCacheLineLog2 = 6;
+#ifdef __APPLE__
     f.SupportsCRC = Feature("hw.optional.armv8_crc32");
     f.SupportsAtomics = Feature("hw.optional.arm.FEAT_LSE");
     f.SupportsRCPC = Feature("hw.optional.arm.FEAT_LRCPC");
@@ -188,9 +224,32 @@ void GlobalInit()
     f.SupportsRPRES = Feature("hw.optional.arm.FEAT_RPRES");
     f.SupportsAFP = Feature("hw.optional.arm.FEAT_AFP");
     f.SupportsI8MM = Feature("hw.optional.arm.FEAT_I8MM");
+#else
+    const auto caps=getauxval(AT_HWCAP), caps2=getauxval(AT_HWCAP2);
+    f.SupportsCRC=bool(caps&HWCAP_CRC32);
+    f.SupportsAtomics=bool(caps&HWCAP_ATOMICS);
+    f.SupportsRCPC=bool(caps&HWCAP_LRCPC);
+    f.SupportsTSOImm9=bool(caps&HWCAP_ILRCPC);
+    f.SupportsAES=bool(caps&HWCAP_AES);
+    f.SupportsSHA=bool(caps&HWCAP_SHA2);
+    f.SupportsPMULL_128Bit=bool(caps&HWCAP_PMULL);
+    f.SupportsFlagM=bool(caps&HWCAP_FLAGM);
+    f.SupportsFlagM2=bool(caps2&HWCAP2_FLAGM2);
+    f.SupportsFRINTTS=bool(caps2&HWCAP2_FRINT);
+    f.SupportsDotProd=bool(caps&HWCAP_ASIMDDP);
+    f.SupportsFCMA=bool(caps&HWCAP_FCMA);
+    f.SupportsI8MM=bool(caps2&HWCAP2_I8MM);
+    // Android reserves x18 for the platform ABI; FEX's guest register layout
+    // must not use it (verified separately at build time).
+#endif
     f.SupportsPreserveAllABI = 1;
     f.HostType = FEXCore::HostFeatures::HostTypeEnum::Wow64;
+#ifdef __APPLE__
     f.CPUMIDRs.push_back(0x610F0000);
+#else
+    // A generic ARM64 MIDR, not a claim of Apple host hardware.
+    f.CPUMIDRs.push_back(0x410FD0B0);
+#endif
 
     struct sigaction action = {};
     action.sa_sigaction = SignalHandler;
@@ -316,6 +375,9 @@ class FexCpu final : public Cpu
     uint64_t callret_bytes = 0, callret_default = 0;
     // Host page -> the host bytes MapHost shares into it.
     std::unordered_map<uint64_t, uint64_t> shared_source;
+#ifdef __ANDROID__
+    int private_fd=-1;
+#endif
     std::atomic<bool> stop_requested {false};
     unsigned fault_error = CpuError::Ok;
     unsigned long long smc_restarts = 0, smc_drops = 0, side_pages = 0, budget_exits = 0, emulations = 0, debug_faults = 0, checked_code_pages = 0;
@@ -397,6 +459,9 @@ class FexCpu final : public Cpu
         if (thread)
             ctx->DestroyThread(thread);
         ctx.reset();
+#ifdef __ANDROID__
+        if(private_fd>=0)close(private_fd);
+#endif
         if (reservation)
         {
             munmap(reservation, ReservationBytes);
@@ -492,6 +557,10 @@ class FexCpu final : public Cpu
     unsigned Open()
     {
         GlobalInit();
+#ifdef __ANDROID__
+        private_fd=syscall(SYS_memfd_create,"neo98-fex-private",MFD_CLOEXEC);
+        if(private_fd<0||ftruncate(private_fd,WindowBytes))return CpuError::NoMemory;
+#endif
         reservation = static_cast<uint8_t *>(mmap(nullptr, ReservationBytes, PROT_NONE,
                                                   MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0));
         if (reservation == MAP_FAILED)
@@ -528,7 +597,9 @@ class FexCpu final : public Cpu
         if (pages == MAP_FAILED || host_backed == MAP_FAILED || checked == MAP_FAILED || drops == MAP_FAILED)
             return CpuError::NoMemory;
         syscalls.cpu = this;
+#ifdef __APPLE__
         pthread_jit_write_protect_np(0);
+#endif
         ctx = FEXCore::Context::Context::CreateNewContext(host_features);
         ctx->SetSignalDelegator(&signals);
         ctx->SetSyscallHandler(&syscalls);
@@ -536,7 +607,9 @@ class FexCpu final : public Cpu
         const bool initialized = ctx->InitCore();
         if (initialized)
             thread = ctx->CreateThread();
+#ifdef __APPLE__
         pthread_jit_write_protect_np(1);
+#endif
         if (!initialized || !thread)
             return CpuError::Resource;
         auto &state = State();
@@ -625,20 +698,35 @@ class FexCpu final : public Cpu
     }
     bool Alias(uint8_t *target, uint8_t *source, uint64_t bytes)
     {
+#ifdef __ANDROID__
+        int fd=-1;uint64_t offset=0;
+        if(!LinuxSharedMemory::Find(source,bytes,fd,offset))return false;
+        return mmap(target,bytes,PROT_READ|PROT_WRITE,MAP_SHARED|MAP_FIXED,fd,offset)!=MAP_FAILED;
+#else
         mach_vm_address_t address = reinterpret_cast<mach_vm_address_t>(target);
         vm_prot_t current = 0, maximum = 0;
         return mach_vm_remap(mach_task_self(), &address, bytes, 0, VM_FLAGS_FIXED | VM_FLAGS_OVERWRITE, mach_task_self(),
                              reinterpret_cast<mach_vm_address_t>(source), FALSE, &current, &maximum,
                              VM_INHERIT_NONE) == KERN_SUCCESS;
+#endif
     }
     // Fresh zero bytes for a run of host pages, in both views.
     bool BackPrivate(uint64_t first, uint64_t count)
     {
         const uint64_t bytes = count << host_page_bits;
+#ifdef __ANDROID__
+        const uint64_t offset=first<<host_page_bits;
+        if(mmap(WindowHost(first),bytes,PROT_READ|PROT_WRITE,MAP_SHARED|MAP_FIXED,private_fd,offset)==MAP_FAILED ||
+           mmap(DirectHost(first),bytes,PROT_READ|PROT_WRITE,MAP_SHARED|MAP_FIXED,private_fd,offset)==MAP_FAILED)
+            return false;
+        // Fresh guest mappings must not expose bytes from an earlier mapping.
+        if(madvise(DirectHost(first),bytes,MADV_REMOVE))memset(DirectHost(first),0,bytes);
+#else
         if (mmap(WindowHost(first), bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | MAP_FIXED, -1, 0) == MAP_FAILED)
             return false;
         if (!Alias(DirectHost(first), WindowHost(first), bytes))
             return false;
+#endif
         mprotect(DirectHost(first), bytes, PROT_READ | PROT_WRITE);
         for (uint64_t h = first; h < first + count; ++h)
         {
@@ -840,6 +928,11 @@ class FexCpu final : public Cpu
         }
         if (AnyMappedGuest(address, size))
             return CpuError::Map;
+#ifdef __ANDROID__
+        int backing=-1;uint64_t offset=0;
+        if(!LinuxSharedMemory::Find(reinterpret_cast<void*>(source&~mask),((size+(source&mask)+mask)&~mask),backing,offset))
+            return CpuError::Map;
+#endif
         if (const unsigned error = RevokeImageData(address, size)) return error;
         const uint64_t first = (uint64_t)address >> host_page_bits, last = ((uint64_t)address + size - 1) >> host_page_bits;
         for (uint64_t h = first; h <= last; ++h)
@@ -1088,7 +1181,9 @@ class FexCpu final : public Cpu
         stat_invalidated += length;
         // Unlinking blocks rewrites translated code, which needs the JIT
         // pages writable for this thread.
+#ifdef __APPLE__
         FEXCore::Allocator::NEO98JitWriteScope writable;
+#endif
         std::unique_lock lock(ctx->GetCodeInvalidationMutex());
         ctx->InvalidateCodeBuffersCodeRange(start, length);
         ctx->InvalidateThreadCachedCodeRange(thread, start, length);
@@ -1113,7 +1208,9 @@ class FexCpu final : public Cpu
     // blocks on the stack keep their code buffer (HandleSyscall).
     void ClearCode()
     {
+#ifdef __APPLE__
         FEXCore::Allocator::NEO98JitWriteScope writable;
+#endif
         std::unique_lock lock(ctx->GetCodeInvalidationMutex());
         ctx->ClearCodeCache(thread);
     }
@@ -2254,6 +2351,14 @@ class FexCpu final : public Cpu
     struct Machine
     {
         ucontext_t *uc;
+#ifdef __ANDROID__
+        uint64_t X(unsigned n,bool sp) const {return n<31?uc->uc_mcontext.regs[n]:sp?uc->uc_mcontext.sp:0;}
+        void SetX(unsigned n,uint64_t v,bool sp){if(n<31)uc->uc_mcontext.regs[n]=v;else if(sp)uc->uc_mcontext.sp=v;}
+        uint8_t *V(unsigned n) const {
+            auto *fp=SignalRecord(uc,FPSIMD_MAGIC);
+            return fp&&fp->size>=sizeof(fpsimd_context)?reinterpret_cast<uint8_t*>(&reinterpret_cast<fpsimd_context*>(fp)->vregs[n]):nullptr;
+        }
+#else
         uint64_t X(unsigned n, bool sp) const
         {
             auto &ss = uc->uc_mcontext->__ss;
@@ -2271,6 +2376,7 @@ class FexCpu final : public Cpu
             else if (sp) ss.__sp = value;
         }
         uint8_t *V(unsigned n) const { return reinterpret_cast<uint8_t *>(&uc->uc_mcontext->__ns.__v[n]); }
+#endif
     };
     enum class Emulated { Done, Refused, Unknown };
     static uint64_t SignExtend(uint64_t value, unsigned bits)
@@ -2345,7 +2451,7 @@ class FexCpu final : public Cpu
                         // PRFM: no access at all.
                         if (opc == 2)
                         {
-                            m.uc->uc_mcontext->__ss.__pc += 4;
+                            HostPC(m.uc) += 4;
                             return Emulated::Done;
                         }
                         return Emulated::Unknown;
@@ -2422,7 +2528,7 @@ class FexCpu final : public Cpu
             }
             if (has_writeback)
                 m.SetX(rn, writeback, true);
-            m.uc->uc_mcontext->__ss.__pc += 4;
+            HostPC(m.uc) += 4;
             return Emulated::Done;
         }
         // Load/store pair.
@@ -2502,7 +2608,7 @@ class FexCpu final : public Cpu
             }
             if (has_writeback)
                 m.SetX(rn, writeback, true);
-            m.uc->uc_mcontext->__ss.__pc += 4;
+            HostPC(m.uc) += 4;
             return Emulated::Done;
         }
         // Exclusive and ordered loads and stores, compare and swap.
@@ -2535,7 +2641,7 @@ class FexCpu final : public Cpu
                 }
                 m.SetX(rs, old0, false);
                 m.SetX(rs + 1, old1, false);
-                m.uc->uc_mcontext->__ss.__pc += 4;
+                HostPC(m.uc) += 4;
                 return Emulated::Done;
             }
             if (o1 && o2)
@@ -2557,7 +2663,7 @@ class FexCpu final : public Cpu
                         return Emulated::Refused;
                 }
                 m.SetX(rs, old, false);
-                m.uc->uc_mcontext->__ss.__pc += 4;
+                HostPC(m.uc) += 4;
                 return Emulated::Done;
             }
             const bool pair = o1;
@@ -2588,7 +2694,7 @@ class FexCpu final : public Cpu
                 if (!o2)
                     m.SetX(rs, 0, false);
             }
-            m.uc->uc_mcontext->__ss.__pc += 4;
+            HostPC(m.uc) += 4;
             return Emulated::Done;
         }
         // LD1/ST1 of one lane, and LD1R.
@@ -2654,7 +2760,7 @@ class FexCpu final : public Cpu
                 const unsigned rm = (in >> 16) & 31;
                 m.SetX(rn, address + (rm == 31 ? size : m.X(rm, false)), true);
             }
-            m.uc->uc_mcontext->__ss.__pc += 4;
+            HostPC(m.uc) += 4;
             return Emulated::Done;
         }
         // LD1/ST1 of one to four whole registers.
@@ -2699,7 +2805,7 @@ class FexCpu final : public Cpu
                 const unsigned rm = (in >> 16) & 31;
                 m.SetX(rn, address + (rm == 31 ? total : m.X(rm, false)), true);
             }
-            m.uc->uc_mcontext->__ss.__pc += 4;
+            HostPC(m.uc) += 4;
             return Emulated::Done;
         }
         return Emulated::Unknown;
@@ -2733,7 +2839,7 @@ class FexCpu final : public Cpu
                 // LDAPR: a load.
                 if (rt != 31)
                     m.SetX(rt, old, false);
-                m.uc->uc_mcontext->__ss.__pc += 4;
+                HostPC(m.uc) += 4;
                 return Emulated::Done;
             }
             else
@@ -2761,7 +2867,7 @@ class FexCpu final : public Cpu
             return Emulated::Refused;
         if (rt != 31)
             m.SetX(rt, old, false);
-        m.uc->uc_mcontext->__ss.__pc += 4;
+        HostPC(m.uc) += 4;
         return Emulated::Done;
     }
 
@@ -2769,8 +2875,8 @@ class FexCpu final : public Cpu
     // with it; the ucontext is changed where needed.
     bool OnFault(uint64_t host_address, ucontext_t *uc)
     {
-        const uint64_t pc = uc->uc_mcontext->__ss.__pc;
-        const uint64_t esr = uc->uc_mcontext->__es.__esr;
+        const uint64_t pc = HostPC(uc);
+        const uint64_t esr = HostESR(uc);
         bool write = (esr >> 6) & 1;
         // Data fault status code 0x21: an unaligned access the instruction
         // does not allow (atomics, exclusives); the handler carries it out.
@@ -2827,7 +2933,7 @@ class FexCpu final : public Cpu
                                 (unsigned long long)frame->State.rip, (int)checked[written], (int)has_side[written],
                                 pages[guest >> GuestPageBits]);
                     ++smc_restarts;
-                    uc->uc_mcontext->__ss.__pc = frame->Pointers.GuestSignal_SIGSEGV;
+                    HostPC(uc) = frame->Pointers.GuestSignal_SIGSEGV;
                     return true;
                 }
                 if (host_prot[guest >> host_page_bits] & PROT_WRITE)
@@ -2920,7 +3026,7 @@ class FexCpu final : public Cpu
         frame->State.rip = ctx->RestoreRIPFromHostPC(thread, pc);
         // The guard of the dispatcher spills the guest registers from where
         // they are and returns from ExecuteThread (EnableExitOnHLT).
-        uc->uc_mcontext->__ss.__pc = frame->Pointers.GuestSignal_SIGSEGV;
+        HostPC(uc) = frame->Pointers.GuestSignal_SIGSEGV;
         return true;
     }
 };
@@ -2938,7 +3044,7 @@ void SignalHandler(int signal, siginfo_t *info, void *context)
         // switches stacks does all the time: start it over in the middle.
         if (cpu->callret && address - reinterpret_cast<uint64_t>(cpu->callret) < cpu->callret_bytes)
         {
-            uc->uc_mcontext->__ss.__x[25] = cpu->callret_default;
+            HostSetX25(uc,cpu->callret_default);
             return;
         }
         const uint64_t low = reinterpret_cast<uint64_t>(cpu->reservation);
@@ -2950,7 +3056,7 @@ void SignalHandler(int signal, siginfo_t *info, void *context)
     }
     if (Debug())
         fprintf(stderr, "FEXCPU unhandled signal %d address=%llx pc=%llx\n", signal, (unsigned long long)address,
-                (unsigned long long)uc->uc_mcontext->__ss.__pc);
+                (unsigned long long)HostPC(uc));
     Chain(signal, info, context);
 }
 

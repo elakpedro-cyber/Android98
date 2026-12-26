@@ -58,6 +58,7 @@ void DrainInput(X86::Application &app)
 }
 std::string status = "Neo98 Android ARM64 / Unicorn (ready)";
 std::string loaded_root;
+bool cpu_locked=false;
 void SetStatus(const std::string &text)
 {
     std::lock_guard<std::mutex> lock(status_mutex);
@@ -78,10 +79,20 @@ static int Run(const char *drive_c, const char *guest_exe, const char *output_di
     if (!drive_c || !*drive_c || !guest_exe || !*guest_exe || !output_dir || !*output_dir)
     { SetStatus("Drive, guest executable, and output directory are required"); return 2; }
     InteractiveGuard guard(interactive); if(interactive) AndroidFrame::Reset();
+#ifdef NEO98_ANDROID_FEX
+    // CLI tests set this before entering. The Android UI defaults to the
+    // proven Unicorn backend unless FEX is explicitly selected.
+    if(!getenv("NEO98_CPU"))setenv("NEO98_CPU","unicorn",1);
+#else
     setenv("NEO98_CPU", "unicorn", 1);
+#endif
     std::string executable(guest_exe), root(drive_c), output(output_dir);
     if (executable.size() < 3 || executable[1] != ':')
     { SetStatus("Use a Windows guest path such as C:\\WINDOWS\\EXPLORER.EXE"); return 2; }
+    cpu_locked=true;
+    const bool fex = X86::ProcessCpuBackend() == X86::CpuBackend::Fex;
+    const std::string cpu_name=fex?"FEX":"Unicorn";
+    const auto guest_start=std::chrono::steady_clock::now();
     // Upstream registry state is process-wide. Never reuse it for a different drive.
     root = HostSingle::Base(root);
     if (!loaded_root.empty() && loaded_root != root) {
@@ -108,7 +119,7 @@ static int Run(const char *drive_c, const char *guest_exe, const char *output_di
         __android_log_print(ANDROID_LOG_INFO, "Neo98Gpu", "Guest renderer %s; D3D shaders pixel=%d vertex=%d; Glide=%d",
             gpu->Name(), int(gpu->PixelShaders()), int(gpu->VertexShaders()), int(gpu->Glide()));
     else __android_log_write(ANDROID_LOG_WARN, "Neo98Gpu", "No GPU backend; guest uses existing 2D software rendering");
-    SetStatus(std::string("Loading Windows runtime data; renderer: ") + (gpu ? gpu->Name() : "software 2D"));
+    SetStatus(std::string("Loading Windows runtime data; CPU: ")+cpu_name+"; renderer: " + (gpu ? gpu->Name() : "software 2D"));
     struct FlushRegistry { ~FlushRegistry() { Registry::Flush(); } } flush_registry;
     LinuxHost::Session session(static_cast<int>(argv.size()), argv.data(), options);
     if (!session.Start())
@@ -121,7 +132,10 @@ static int Run(const char *drive_c, const char *guest_exe, const char *output_di
         return 1;
     }
     loaded_root = root;
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+    const char *observe=getenv("NEO98_ANDROID_OBSERVE_MS");
+    const int observation=observe?std::clamp(atoi(observe),100,30000):30000;
+    const auto deadline=std::chrono::steady_clock::now()+std::chrono::milliseconds(observation);
+    bool shell_ready=false;
     auto next_frame = std::chrono::steady_clock::now();
     auto capture = [&]() {
         const std::string temporary = output + "/.frame.tmp.png";
@@ -129,11 +143,17 @@ static int Run(const char *drive_c, const char *guest_exe, const char *output_di
         if (rename(temporary.c_str(), screenshot.c_str()) != 0) { remove(temporary.c_str()); return false; }
         return true;
     };
-    if (interactive) SetStatus(std::string("Guest started; renderer: ") + (gpu ? gpu->Name() : "software 2D") + " (composed frame readback)");
+    if (interactive) SetStatus(std::string("Guest started; CPU: ")+cpu_name+"; renderer: " + (gpu ? gpu->Name() : "software 2D") + " (composed frame readback)");
     while (!session.Finished() && !stop_requested && (interactive || std::chrono::steady_clock::now() < deadline))
     {
         if (interactive) DrainInput(*session.app);
         session.app->Pump(8);
+        if(!shell_ready && User::FindWindow("Shell_TrayWnd",nullptr) && User::FindWindow("Progman",nullptr)){
+            shell_ready=true;
+            const auto ms=std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-guest_start).count();
+            __android_log_print(ANDROID_LOG_INFO,"Neo98CPU","%s shell tray and Progman created in %lld ms",cpu_name.c_str(),(long long)ms);
+            fprintf(stderr,"NEO98 CPU %s shell tray and Progman created in %lld ms\n",cpu_name.c_str(),(long long)ms);
+        }
         if (interactive && std::chrono::steady_clock::now() >= next_frame) {
             session.app->SyncSurfaces();
             User::Render();
@@ -146,7 +166,7 @@ static int Run(const char *drive_c, const char *guest_exe, const char *output_di
             next_frame = std::chrono::steady_clock::now() + std::chrono::milliseconds(33);
         }
         if (X86::Application::SessionWaitingForInput()) {
-            if (!interactive && User::LiveWindows()) break;
+            if (!interactive && !observe && User::LiveWindows()) break;
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
     }
@@ -175,8 +195,12 @@ extern "C" int neo98_android_cpu_smoke()
 {
     std::unique_lock<std::mutex> lock(run_mutex, std::try_to_lock);
     if (!lock.owns_lock()) return 3;
+    if(!getenv("NEO98_CPU"))setenv("NEO98_CPU","unicorn",1);
     X86::Cpu *raw = nullptr;
-    unsigned error = X86::CreateCpu(X86::CpuBackend::Unicorn, raw, "Android native smoke");
+    cpu_locked=true;
+    const auto backend = X86::ProcessCpuBackend();
+    const std::string cpu_name=backend==X86::CpuBackend::Fex?"FEX":"Unicorn";
+    unsigned error = X86::CreateCpu(backend, raw, "Android native smoke");
     std::unique_ptr<X86::Cpu> cpu(raw);
     constexpr unsigned address = 0x10000;
     // mov eax, 0x1234; add eax, 0x4321; nop
@@ -188,10 +212,10 @@ extern "C" int neo98_android_cpu_smoke()
     if (!error) error = cpu->Run(address, address + sizeof code);
     if (!error) error = cpu->Get(X86::Reg::Eax, result);
     if (error || result != 0x5555) {
-        SetStatus("Unicorn native x86 smoke failed: error=" + std::to_string(error) +
+        SetStatus(cpu_name+" native x86 smoke failed: error=" + std::to_string(error) +
                   ", EAX=" + std::to_string(result)); return 1;
     }
-    SetStatus("Unicorn native x86 smoke passed: EAX=0x5555");
+    SetStatus(cpu_name+" native x86 smoke passed: EAX=0x5555");
     return 0;
 }
 extern "C" const char *neo98_android_status()
@@ -295,4 +319,23 @@ extern "C" JNIEXPORT jlong JNICALL Java_org_neo98_android_NativeBridge_nativeCop
 extern "C" JNIEXPORT void JNICALL Java_org_neo98_android_NativeBridge_nativeResetFrame(JNIEnv *,jobject)
 {
     AndroidFrame::Reset();
+}
+extern "C" JNIEXPORT jboolean JNICALL Java_org_neo98_android_NativeBridge_nativeFexAvailable(JNIEnv *,jobject) {
+#ifdef NEO98_ANDROID_FEX
+    return true;
+#else
+    return false;
+#endif
+}
+extern "C" JNIEXPORT jboolean JNICALL Java_org_neo98_android_NativeBridge_nativeSelectCpu(JNIEnv *,jobject,jboolean fex) {
+    std::unique_lock<std::mutex> lock(run_mutex,std::try_to_lock);
+    if(!lock.owns_lock()) return false;
+#ifndef NEO98_ANDROID_FEX
+    if(fex)return false;
+#endif
+    const auto current=X86::ProcessCpuBackend();
+    if(cpu_locked && ((current==X86::CpuBackend::Fex)!=bool(fex)))return false;
+    setenv("NEO98_CPU",fex?"fex":"unicorn",1);
+    SetStatus(std::string("Neo98 Android ARM64 / ")+(fex?"FEX":"Unicorn")+" (ready)");
+    return true;
 }
