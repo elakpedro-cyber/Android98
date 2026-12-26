@@ -66,7 +66,8 @@ public final class MainActivity extends AppCompatActivity {
     private boolean busy, running;
     private Button cpuButton, profileButton;
     private boolean fexAvailable,cpuFex;
-    private EditText guestText;
+    private GuestKeyboardView guestKeyboard;
+    private FrameLayout homeStage;
     private LinearLayout controls, homeUi, homeContent, setupSection, gameSection, diagnosticsSection;
     private Button setupToggle, diagnosticsToggle, appearanceButton, languageButton;
     private int appearanceMode=AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM;
@@ -379,7 +380,8 @@ public final class MainActivity extends AppCompatActivity {
         super.onCreate(state);
         guestBack=new OnBackPressedCallback(false){
             @Override public void handleOnBackPressed(){
-                if(fullscreenDesktop && running)toggleDesktopControls();
+                if(guestKeyboardVisible())closeGuestKeyboard();
+                else if(fullscreenDesktop && running)toggleDesktopControls();
                 else if(busy)Toast.makeText(MainActivity.this,getString(R.string.wait_operation),Toast.LENGTH_SHORT).show();
             }
         };
@@ -406,7 +408,8 @@ public final class MainActivity extends AppCompatActivity {
         scroll = new ScrollView(this);
         LinearLayout ui = new LinearLayout(this); ui.setOrientation(LinearLayout.VERTICAL); ui.setPadding(dp(16),dp(6),dp(16),dp(24));
         ui.setBackgroundColor(surface());
-        homeUi=root; homeContent=ui; scroll.addView(ui); root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1)); setContentView(root);
+        homeUi=root; homeContent=ui; scroll.addView(ui); root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        homeStage=new FrameLayout(this); homeStage.addView(root,new FrameLayout.LayoutParams(-1,-1)); setContentView(homeStage);
         root.setOnApplyWindowInsetsListener((view, insets) -> {
             if (android.os.Build.VERSION.SDK_INT >= 30) {
                 android.graphics.Insets bars = insets.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout());
@@ -508,7 +511,7 @@ public final class MainActivity extends AppCompatActivity {
         guestRefresh=label("",12); guestRefresh.setTextColor(muted()); guestRefresh.setPadding(dp(8),dp(4),dp(8),0); controls.addView(guestRefresh);
         LinearLayout row=new LinearLayout(this);
         stopButton=button(getString(R.string.stop_guest),v->{
-            try { disableFastCursor(); NativeBridge.nativeStop(); detail.setText(getString(R.string.stopping_guest)); }
+            try { closeGuestKeyboard(); disableFastCursor(); NativeBridge.nativeStop(); detail.setText(getString(R.string.stopping_guest)); }
             catch (Throwable e) { detail.setText(getString(R.string.stop_failed)+e); }
         });
         mouseButton=button(getString(R.string.desktop_controls),v->chooseInputProfile(true));
@@ -522,27 +525,10 @@ public final class MainActivity extends AppCompatActivity {
         row.addView(mouseButton,new LinearLayout.LayoutParams(0,-2,1));
         row.addView(touchModeButton,new LinearLayout.LayoutParams(0,-2,1));
         controls.addView(row);
-        guestText=new TextInputEditText(this);
-        guestText.setSingleLine(true); guestText.setHint(getString(R.string.type_guest));
-        guestText.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        controls.addView(field(getString(R.string.type_guest),guestText));
-        guestText.addTextChangedListener(new android.text.TextWatcher() {
-            public void beforeTextChanged(CharSequence s,int start,int count,int after) {}
-            public void onTextChanged(CharSequence s,int start,int before,int count) {}
-            public void afterTextChanged(android.text.Editable s) {
-                if (s.length()==0) return;
-                String typed=s.toString();
-                s.clear();
-                for (int i=0;i<typed.length();i++) {
-                    int ch=typed.charAt(i);
-                    int vk=GuestInput.printableVk(ch);
-                    sendKey(vk,ch);
-                }
-            }
-        });
-        guestText.setOnEditorActionListener((v,action,event)->{sendKey(13,13);return true;});
-        addVirtualKeys(new String[]{"Esc","Tab","Enter",getString(R.string.backspace)},new int[]{27,9,13,8});
-        addVirtualKeys(new String[]{getString(R.string.left_key),getString(R.string.up_key),getString(R.string.down_key),getString(R.string.right_key)},new int[]{37,38,40,39});
+        Button keyboardButton=button(getString(R.string.type_guest),v->openGuestKeyboard());
+        controls.addView(keyboardButton,new LinearLayout.LayoutParams(-1,-2));
+        guestKeyboard=new GuestKeyboardView(this,this::sendGuestKey,this::closeGuestKeyboard);
+        guestKeyboard.setVisibility(View.GONE);
         status.setText(NativeBridge.available() ? getString(R.string.runtime_loaded) : getString(R.string.runtime_unavailable));
         detail.setText(NativeBridge.available() ? "" : NativeBridge.failure());
         restoreAndScan();
@@ -568,14 +554,14 @@ public final class MainActivity extends AppCompatActivity {
         }
     }
     @Override protected void onPause() {
-        releaseInputs(); preview.clearCursor(); visible=false; stopRefreshMonitoring(); updateScreenFlag(); super.onPause();
+        closeGuestKeyboard(); releaseInputs(); preview.clearCursor(); visible=false; stopRefreshMonitoring(); updateScreenFlag(); super.onPause();
     }
 
     @Override protected void onDestroy() {
         frameHandler.removeCallbacks(pollInstall);
         if (installing) cancelInstall();
         stopRefreshMonitoring();
-        releaseInputs();
+        closeGuestKeyboard(); releaseInputs();
         disableFastCursor();
         if (running) { try { NativeBridge.nativeStop(); } catch(Throwable ignored) {} }
         super.onDestroy();
@@ -1031,20 +1017,39 @@ public final class MainActivity extends AppCompatActivity {
         dialog.show();
     }
 
-    private void addVirtualKeys(String[] labels,int[] keys) {
-        LinearLayout row=new LinearLayout(this);
-        for(int i=0;i<keys.length;i++) {
-            final int vk=keys[i];
-            Button b=button(labels[i],v->sendKey(vk, vk==13||vk==9||vk==8||vk==27?vk:0));
-            row.addView(b,new LinearLayout.LayoutParams(0,-2,1));
-        }
-        controls.addView(row);
+    private boolean guestKeyboardVisible(){
+        return guestKeyboard!=null&&guestKeyboard.getVisibility()==View.VISIBLE;
     }
-
-    private void sendKey(int vk, int character) {
-        if(!running) return;
-        try { NativeBridge.nativeKey(vk,character,true); NativeBridge.nativeKey(vk,character,false); }
-        catch(Throwable e) { detail.setText(getString(R.string.keyboard_unavailable)+e); }
+    private void sendGuestKey(int vk,int character,boolean down){
+        if(!running)return;
+        try { NativeBridge.nativeKey(vk,character,down); }
+        catch(Throwable e){detail.setText(getString(R.string.keyboard_unavailable)+e);}
+    }
+    private void openGuestKeyboard(){
+        if(!running||guestKeyboardVisible())return;
+        releaseInputs();
+        // Hide only the Android controls, leaving the guest surface and focus alone.
+        if(fullscreenDesktop){
+            controls.setVisibility(View.GONE);
+            preview.setCursorPermitted(true);
+            if(gameOverlay!=null)gameOverlay.setVisibility(View.GONE);
+            immersive(true);
+        }
+        ViewGroup stage=fullscreenDesktop?desktopStage:homeStage;
+        if(guestKeyboard.getParent()!=stage){
+            if(guestKeyboard.getParent()!=null)((ViewGroup)guestKeyboard.getParent()).removeView(guestKeyboard);
+            stage.addView(guestKeyboard,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
+        }
+        guestKeyboard.bringToFront();
+        guestKeyboard.setVisibility(View.VISIBLE);
+        guestKeyboard.requestApplyInsets();
+    }
+    private void closeGuestKeyboard(){
+        if(guestKeyboard==null)return;
+        guestKeyboard.releaseAll();
+        guestKeyboard.setVisibility(View.GONE);
+        if(gameOverlay!=null&&running)
+            gameOverlay.setVisibility(controls.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE);
     }
 
     private void disableFastCursor(){
@@ -1123,6 +1128,7 @@ public final class MainActivity extends AppCompatActivity {
     }
     private void releaseInputs(){
         gesturePointer.cancel();relativeTouch.cancel();
+        if(guestKeyboard!=null)guestKeyboard.releaseAll();
         if(gameOverlay!=null)gameOverlay.releaseAll();
         if(overlayMouseButtons!=0){overlayMouseButtons=0;sendRelative(0,0,0);}
     }
@@ -1138,7 +1144,7 @@ public final class MainActivity extends AppCompatActivity {
             }
         });
         desktopStage.addView(gameOverlay,1,new FrameLayout.LayoutParams(-1,-1));
-        gameOverlay.setVisibility(controls.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE);
+        gameOverlay.setVisibility(guestKeyboardVisible()||controls.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE);
     }
     private int[] map(float x,float y){
         return GuestInput.pointer(x,y,preview.getWidth(),preview.getHeight(),frameWidth,frameHeight);
@@ -1253,14 +1259,11 @@ public final class MainActivity extends AppCompatActivity {
         preview.setCursorPermitted(!show);
         controls.setVisibility(show?View.VISIBLE:View.GONE);
         if(gameOverlay!=null)gameOverlay.setVisibility(show?View.GONE:View.VISIBLE);
-        if(!show) {
-            android.view.inputmethod.InputMethodManager keyboard=(android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);
-            if(keyboard!=null) keyboard.hideSoftInputFromWindow(guestText.getWindowToken(),0);
-            guestText.clearFocus(); immersive(true);
-        }
+        if(!show) immersive(true);
     }
 
     private void enterDesktopFullscreen() {
+        closeGuestKeyboard();
         fullscreenDesktop=true;
         savedOrientation=getRequestedOrientation();
         desktopStage=new FrameLayout(this); desktopStage.setBackgroundColor(Color.BLACK); desktopStage.setMotionEventSplittingEnabled(true);
@@ -1284,7 +1287,8 @@ public final class MainActivity extends AppCompatActivity {
 
     private void leaveDesktopFullscreen() {
         if(!fullscreenDesktop) return;
-        releaseInputs();
+        closeGuestKeyboard(); releaseInputs();
+        if(guestKeyboard!=null&&guestKeyboard.getParent()==desktopStage)desktopStage.removeView(guestKeyboard);
         preview.setCursorPermitted(true);
         if(gameOverlay!=null){desktopStage.removeView(gameOverlay);gameOverlay=null;}
         fullscreenDesktop=false;
@@ -1294,7 +1298,7 @@ public final class MainActivity extends AppCompatActivity {
         preview.setVisibility(View.GONE); preview.setImageDrawable(null);
         touchModeButton.setVisibility(View.VISIBLE);
         controls.setVisibility(View.GONE);
-        setContentView(homeUi); immersive(false);
+        setContentView(homeStage); immersive(false);
         if(android.os.Build.VERSION.SDK_INT>=28){
             WindowManager.LayoutParams w=getWindow().getAttributes();
             w.layoutInDisplayCutoutMode=WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT;
@@ -1318,6 +1322,7 @@ public final class MainActivity extends AppCompatActivity {
         if (!NativeBridge.available() || exe == null || busy || !executables.contains(exe)) return;
 
         activeExe=exe;runProfile=profileFor(exe);overlayMouseButtons=0;gesturePointer.cancel();relativeTouch.cancel();
+        guestKeyboard.resetSession();
         busy=true; running=true; NativeBridge.nativeResetFrame(); frameStamp=0; liveFrame=null; livePixels=null; frameWidth=frameHeight=0; scrollMode=false; touchModeButton.setText(getString(R.string.touch_mouse)); stopButton.setEnabled(true); refresh(); preview.setVisibility(View.GONE); preview.setImageDrawable(null);
         preview.setCursorPermitted(true); updateFastCursor();
         final boolean fullscreen=desktop||runProfile.overlay();
@@ -1350,7 +1355,7 @@ public final class MainActivity extends AppCompatActivity {
             final String m=message; final Bitmap b=frame;
             runOnUiThread(()->{
                 detail.setText(m); if (b!=null) { preview.setImageBitmap(b); preview.setVisibility(View.VISIBLE); }
-                releaseInputs(); disableFastCursor(); running=false; busy=false; leaveDesktopFullscreen(); activeExe=null; refresh();
+                closeGuestKeyboard(); releaseInputs(); disableFastCursor(); running=false; busy=false; leaveDesktopFullscreen(); activeExe=null; refresh();
             });
         });
     }

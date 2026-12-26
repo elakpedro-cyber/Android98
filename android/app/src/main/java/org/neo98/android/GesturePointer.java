@@ -14,7 +14,7 @@ final class GesturePointer {
         void wheel(int delta);
     }
 
-    private static final long TAP_MS=500, DRAG_MS=1000;
+    private static final long TAP_MS=500, DRAG_MS=500;
     private final Sink sink;
     private InputProfile mode=InputProfile.DESKTOP;
     private int first=-1, second=-1, anchorX,anchorY,lastX,lastY,held;
@@ -164,7 +164,8 @@ final class GesturePointer {
             if(mode==InputProfile.CURSOR){
                 if(finite(rawX,rawY))singleMove(guestX,guestY,rawX,rawY,timeMs);
                 if(held!=0)releaseHeld();
-                else if(!cursorMoving&&elapsed(timeMs)<=TAP_MS){
+                // At the drag threshold, an unmoved hold is not a click.
+                else if(!cursorMoving&&elapsed(timeMs)<DRAG_MS){
                     sink.relative(0,0,1);sink.relative(0,0,0);
                 }
             }else if(mode==InputProfile.DESKTOP){

@@ -91,3 +91,7 @@ The pure Java test classes in android/tests cover ZIP import and touch/key mappi
 - FEX coalesces validated contiguous guest memory reads/writes; aliased side pages retain the conservative page walk. Context restoration avoids redundant FPCR writes. Physical phone median of 3 runs: 64 KiB transfer workload 1.766 to 1.540 ms, 100,000 context restores 2.727 to 2.513 ms. FEX JIT 300 instructions/multiblock remain default after variant measurements; no aggressive precision or memory checks disabled.
 - Generic -O2 host physical comparison, 12 samples per workload: Win32 API 7.329 to 6.550 ms, GDI 11.762 to 11.649 ms, integer/floating point essentially unchanged, D3D9 small/nondeterministic difference within run variation. Cold 1,000-entry directory enumeration 41.3 to 31.0 ms; 2,000 entries 109.2 to 102.6 ms. These are narrowly scoped synthetic workloads, not guaranteed game FPS increases.
 - Cortex-A76/A55 QEMU CPU feature-profile compatibility checks passed; these are not measurements on a real Helio phone.
+
+## 0.4.9 shorter drag and guest keyboard
+- Cursor long-hold drag now activates after 500 ms; stationary holds at the threshold do not generate false clicks.
+- The Windows keyboard button opens a translucent keyboard over the live guest framebuffer, with real Win32 key-down/up events, letter and numeric/symbol layouts, and dedicated navigation keys. It does not open Android's IME or resize the guest desktop.

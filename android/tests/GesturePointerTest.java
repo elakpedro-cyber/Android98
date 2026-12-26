@@ -82,23 +82,35 @@ public final class GesturePointerTest {
         down(InputProfile.CURSOR);g.move(99,90,90,400,400,-1,0,0,2,150);upFirst(100,100,true,200);
         expect("R 0 0 1","R 0 0 0");
         // Relative long-hold drag: press at existing cursor, move while held, release.
-        down(InputProfile.CURSOR);g.move(7,75,85,103,103,-1,0,0,2,1100);expect();
-        g.move(7,75,85,120,100,-1,0,0,2,1150);expect("R 0 0 1","R 10 0 1");
-        g.move(7,75,85,140,110,-1,0,0,2,1200);expect("R 10 5 1");
-        upFirst(144,112,true,1250);expect("R 2 1 1","R 0 0 0");
+        down(InputProfile.CURSOR);g.move(7,75,85,103,103,-1,0,0,2,599);expect();
+        g.move(7,75,85,120,100,-1,0,0,2,600);expect("R 0 0 1","R 10 0 1");
+        g.move(7,75,85,140,110,-1,0,0,2,650);expect("R 10 5 1");
+        upFirst(144,112,true,700);expect("R 2 1 1","R 0 0 0");
         // Motion just before threshold remains ordinary cursor motion for whole gesture.
-        down(InputProfile.CURSOR);g.move(7,75,85,120,100,-1,0,0,2,1099);
-        g.move(7,75,85,140,100,-1,0,0,2,1300);upFirst(140,100,true,1400);
+        down(InputProfile.CURSOR);g.move(7,75,85,120,100,-1,0,0,2,599);
+        g.move(7,75,85,140,100,-1,0,0,2,800);upFirst(140,100,true,900);
         expect("R 10 0 0","R 10 0 0");
-        // Long stationary hold is not a tap; no accidental click.
+        // 499 ms stationary is a tap; the exact 500 ms hold and longer are not.
+        down(InputProfile.CURSOR);upFirst(100,100,true,599);expect("R 0 0 1","R 0 0 0");
+        down(InputProfile.CURSOR);upFirst(100,100,true,600);expect();
+        down(InputProfile.CURSOR);upFirst(100,100,true,601);expect();
         down(InputProfile.CURSOR);upFirst(100,100,true,1300);expect();
+        // Same 500 ms boundary on an UP-only motion (no extra tap).
+        down(InputProfile.CURSOR);upFirst(120,100,true,599);expect("R 10 0 0");
+        down(InputProfile.CURSOR);upFirst(120,100,true,600);
+        expect("R 0 0 1","R 10 0 1","R 0 0 0");
+        // Holding without moving does not press a button; moving beyond the
+        // slop after the threshold starts at the current guest cursor.
+        down(InputProfile.CURSOR);g.move(7,75,85,103,103,-1,0,0,2,600);expect();
+        g.move(7,75,85,120,100,-1,0,0,2,601);g.cancel();
+        expect("R 0 0 1","R 10 0 1","R 0 0 0");
         // Cancel or mode switch never leaves the guest button stuck.
-        down(InputProfile.CURSOR);g.move(7,75,85,120,100,-1,0,0,2,1100);g.cancel();g.cancel();
+        down(InputProfile.CURSOR);g.move(7,75,85,120,100,-1,0,0,2,600);g.cancel();g.cancel();
         expect("R 0 0 1","R 10 0 1","R 0 0 0");
         // Second finger releases drag and scrolls, never triggers RMB.
-        down(InputProfile.CURSOR);g.move(7,75,85,120,100,-1,0,0,2,1100);
-        g.secondDown(12,160,100,120,100,1200);both(120,135,160,135);
-        upFirst(120,135,false,1300);upSecond(160,135,true,1350);
+        down(InputProfile.CURSOR);g.move(7,75,85,120,100,-1,0,0,2,600);
+        g.secondDown(12,160,100,120,100,700);both(120,135,160,135);
+        upFirst(120,135,false,800);upSecond(160,135,true,850);
         expect("R 0 0 1","R 10 0 1","R 0 0 0","W 240");
         down(InputProfile.CURSOR);upFirst(120,100,true,1200);
         expect("R 0 0 1","R 10 0 1","R 0 0 0");
