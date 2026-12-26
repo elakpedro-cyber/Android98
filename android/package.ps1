@@ -3,6 +3,7 @@ param(
     [string]$SdkDir,
     [string]$JdkDir,
     [string]$InstallerAsset,
+    [string]$GraphicsProbeAsset,
     [string]$OutputApk
 )
 $ErrorActionPreference = 'Stop'
@@ -40,6 +41,7 @@ foreach ($dir in @($work,$classes,$dex,(Split-Path -Parent $OutputApk))) {
     if ($dir) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
 }
 if ($InstallerAsset -and !(Test-Path -LiteralPath $InstallerAsset -PathType Leaf)) { throw "Installer asset ZIP missing" }
+if ($GraphicsProbeAsset -and !(Test-Path -LiteralPath $GraphicsProbeAsset -PathType Leaf)) { throw "Graphics test program missing" }
 $nativeLibraries = @(Get-ChildItem -LiteralPath $NativeLibDir -File -Filter '*.so')
 if (!($nativeLibraries | Where-Object Name -eq 'libneo98_android.so')) {
     throw 'Missing libneo98_android.so. Refusing to package a shell-only build.'
@@ -89,6 +91,9 @@ try {
     }
     if ($InstallerAsset) {
         [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($z,(Resolve-Path -LiteralPath $InstallerAsset).Path,'assets/neo98-installer.zip',[IO.Compression.CompressionLevel]::NoCompression) | Out-Null
+    }
+    if ($GraphicsProbeAsset) {
+        [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($z,(Resolve-Path -LiteralPath $GraphicsProbeAsset).Path,'assets/D3D6HAL.EXE',[IO.Compression.CompressionLevel]::Optimal) | Out-Null
     }
     foreach ($library in $nativeLibraries) {
         [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($z,$library.FullName,('lib/arm64-v8a/'+$library.Name),[IO.Compression.CompressionLevel]::NoCompression) | Out-Null

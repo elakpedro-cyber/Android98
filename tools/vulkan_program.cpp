@@ -10,6 +10,9 @@
 #endif
 #include <memory>
 #include <regex>
+#ifdef NEO98_STATIC_SHADERC
+#include <shaderc/shaderc.h>
+#endif
 #ifndef NEO98_VULKAN_SHADERS_HEADER
 #define NEO98_VULKAN_SHADERS_HEADER "../build/generated/vulkan_shaders.h"
 #endif
@@ -44,6 +47,25 @@ struct Compiler
     }
     bool Open()
     {
+#ifdef NEO98_STATIC_SHADERC
+        // The NDK's compiler is linked into the Android runtime: no external
+        // desktop .so, no exec and no dependency on Termux or its library path.
+        initialize = []() -> void * { return shaderc_compiler_initialize(); };
+        release = [](void *p) { shaderc_compiler_release(static_cast<shaderc_compiler_t>(p)); };
+        compile = [](void *p, const char *src, size_t n, int kind, const char *file, const char *entry,
+                     void *options) -> void * {
+            return shaderc_compile_into_spv(static_cast<shaderc_compiler_t>(p), src, n,
+                static_cast<shaderc_shader_kind>(kind), file, entry,
+                static_cast<shaderc_compile_options_t>(options));
+        };
+        status = [](void *p) { return int(shaderc_result_get_compilation_status(static_cast<shaderc_compilation_result_t>(p))); };
+        errors = [](void *p) { return shaderc_result_get_error_message(static_cast<shaderc_compilation_result_t>(p)); };
+        length = [](void *p) { return shaderc_result_get_length(static_cast<shaderc_compilation_result_t>(p)); };
+        bytes = [](void *p) { return shaderc_result_get_bytes(static_cast<shaderc_compilation_result_t>(p)); };
+        result_release = [](void *p) { shaderc_result_release(static_cast<shaderc_compilation_result_t>(p)); };
+        compiler = initialize();
+        return compiler != nullptr;
+#else
         const char *path = getenv("NEO98_SHADERC_LIBRARY");
         std::string packaged;
 #ifdef __linux__
@@ -72,6 +94,7 @@ struct Compiler
             return false;
         compiler = initialize();
         return compiler != nullptr;
+#endif
     }
 };
 Compiler *GetCompiler()

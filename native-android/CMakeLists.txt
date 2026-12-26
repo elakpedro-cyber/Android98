@@ -51,3 +51,47 @@ add_executable(neo98_android_static_cpu EXCLUDE_FROM_ALL cpu_smoke.cpp
 target_include_directories(neo98_android_static_cpu PRIVATE "${ROOT}/src")
 target_link_options(neo98_android_static_cpu PRIVATE -static)
 target_link_libraries(neo98_android_static_cpu PRIVATE unicorn dl m)
+# Keep the original Vulkan rasterizer; only desktop-specific WSI is disabled.
+# The guest is still translated by Unicorn. GDI and the existing compositor
+# receive actual GPU readbacks until Android gains a direct Surface path.
+option(NEO98_ANDROID_VULKAN "Enable the upstream Vulkan GPU backend on Android" ON)
+if(NEO98_ANDROID_VULKAN)
+    if(CMAKE_HOST_WIN32)
+        set(NDK_SHADER_HOST windows-x86_64)
+    elseif(CMAKE_HOST_APPLE)
+        set(NDK_SHADER_HOST darwin-x86_64)
+    else()
+        set(NDK_SHADER_HOST linux-x86_64)
+    endif()
+    find_program(NEO98_GLSLC NAMES glslc HINTS "${CMAKE_ANDROID_NDK}/shader-tools/${NDK_SHADER_HOST}" REQUIRED)
+    set(SHADERS "${CMAKE_CURRENT_BINARY_DIR}/generated/vulkan_shaders.h")
+    file(GLOB VULKAN_GLSL CONFIGURE_DEPENDS "${ROOT}/tools/shaders/linux_*")
+    add_custom_command(OUTPUT "${SHADERS}"
+        COMMAND "${Python3_EXECUTABLE}" "${ROOT}/tools/build_vulkan_shaders.py"
+                --compiler "${NEO98_GLSLC}" --output "${SHADERS}"
+        DEPENDS "${ROOT}/tools/build_vulkan_shaders.py" ${VULKAN_GLSL}
+        VERBATIM)
+    add_library(neo98_android_vulkan OBJECT
+        "${ROOT}/tools/host_vulkan.cpp" "${ROOT}/tools/vulkan_program.cpp"
+        "${ROOT}/src/d3d_shader_msl.cpp" "${SHADERS}")
+    target_compile_definitions(neo98_android_vulkan PRIVATE NEO98_VULKAN_SHADERS_HEADER="${SHADERS}")
+    set(NEO98_SHADERC_A "${ROOT}/build/android-shaderc/libs/c++_static/arm64-v8a/libshaderc.a"
+        CACHE FILEPATH "NDK-built Android ARM64 shaderc combined static archive")
+    set(SHADERC_LINK)
+    if(EXISTS "${NEO98_SHADERC_A}")
+        target_compile_definitions(neo98_android_vulkan PRIVATE NEO98_STATIC_SHADERC)
+        target_include_directories(neo98_android_vulkan PRIVATE
+            "${CMAKE_ANDROID_NDK}/sources/third_party/shaderc/libshaderc/include")
+        list(APPEND SHADERC_LINK "${NEO98_SHADERC_A}")
+        message(STATUS "Android Vulkan includes programmable shaderc source compiler")
+    else()
+        message(STATUS "Android Vulkan fixed function only; build shaderc for programmable Direct3D shaders")
+    endif()
+    target_sources(neo98_android PRIVATE $<TARGET_OBJECTS:neo98_android_vulkan>)
+    target_compile_definitions(neo98_android PRIVATE NEO98_WITH_VULKAN)
+    target_link_libraries(neo98_android PRIVATE vulkan jnigraphics ${SHADERC_LINK})
+    add_executable(neo98_android_vulkan_tests EXCLUDE_FROM_ALL "${ROOT}/tools/test_vulkan.cpp"
+        $<TARGET_OBJECTS:neo98_android_vulkan>)
+    target_compile_options(neo98_android_vulkan_tests PRIVATE -UNDEBUG)
+    target_link_libraries(neo98_android_vulkan_tests PRIVATE vulkan log dl ${SHADERC_LINK})
+endif()

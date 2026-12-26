@@ -17,7 +17,11 @@
 #define NEO98_VULKAN_SHADERS_HEADER "../build/generated/vulkan_shaders.h"
 #endif
 #include NEO98_VULKAN_SHADERS_HEADER
+#ifndef __ANDROID__
 #include "vulkan_present.h"
+#else
+#include <android/log.h>
+#endif
 namespace HostVulkan
 {
 namespace
@@ -61,9 +65,11 @@ class Vulkan final : public Gpu::Backend
     VkPhysicalDeviceProperties properties = {};
     VkPhysicalDeviceFeatures features = {};
     VkQueue queue = VK_NULL_HANDLE;
+#ifndef __ANDROID__
     bool presentation_support = false, buffer_support = false, foreign_support = false;
     std::unique_ptr<Presentation::Desktop> desktop;
     std::unique_ptr<Presentation::Buffers> buffers;
+#endif
     unsigned family = 0;
     VkCommandPool pool = VK_NULL_HANDLE;
     VkCommandBuffer command = VK_NULL_HANDLE;
@@ -157,6 +163,9 @@ class Vulkan final : public Gpu::Backend
         if (result == VK_SUCCESS)
             return true;
         fprintf(stderr, "Vulkan %s failed: %d\n", operation, result);
+#ifdef __ANDROID__
+        __android_log_print(ANDROID_LOG_ERROR, "Neo98Gpu", "Vulkan %s failed: %d", operation, result);
+#endif
         failed = true;
         return false;
     }
@@ -1096,8 +1105,10 @@ class Vulkan final : public Gpu::Backend
         if (device)
         {
             Wait();
+#ifndef __ANDROID__
             desktop.reset();
             buffers.reset();
+#endif
             DropTarget();
             for (auto &t : textures)
                 Drop(t->image);
@@ -1171,6 +1182,7 @@ class Vulkan final : public Gpu::Backend
         auto extension = [&](const char *name) { return std::any_of(available.begin(), available.end(),
             [&](auto &e) { return !strcmp(e.extensionName, name); }); };
         std::vector<const char *> extensions;
+#ifndef __ANDROID__
         if (extension(VK_KHR_SURFACE_EXTENSION_NAME) && extension(VK_KHR_XLIB_SURFACE_EXTENSION_NAME))
         {
             extensions = {VK_KHR_SURFACE_EXTENSION_NAME, VK_KHR_XLIB_SURFACE_EXTENSION_NAME};
@@ -1179,6 +1191,7 @@ class Vulkan final : public Gpu::Backend
         buffer_support = std::all_of(std::begin(Presentation::Buffers::InstanceExtensions), std::end(Presentation::Buffers::InstanceExtensions), extension);
         if (buffer_support)
             extensions.insert(extensions.end(), std::begin(Presentation::Buffers::InstanceExtensions), std::end(Presentation::Buffers::InstanceExtensions));
+#endif
         const char *validation = "VK_LAYER_KHRONOS_validation";
         VkValidationFeatureEnableEXT synchronization =
             VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT;
@@ -1213,6 +1226,12 @@ class Vulkan final : public Gpu::Backend
         {
             VkPhysicalDeviceFeatures f;
             vkGetPhysicalDeviceFeatures(candidate, &f);
+#ifdef __ANDROID__
+            VkPhysicalDeviceProperties candidate_properties{};
+            vkGetPhysicalDeviceProperties(candidate, &candidate_properties);
+            // Never advertise Android hardware acceleration through a software ICD.
+            if (candidate_properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU) continue;
+#endif
             if (!f.shaderClipDistance)
                 continue;
             VkFormatProperties format;
@@ -1236,8 +1255,12 @@ class Vulkan final : public Gpu::Backend
             if (physical)
                 break;
         }
-        if (!physical)
+        if (!physical) {
+#ifdef __ANDROID__
+            __android_log_write(ANDROID_LOG_ERROR, "Neo98Gpu", "No hardware Vulkan graphics queue with shaderClipDistance and D32_SFLOAT_S8_UINT");
+#endif
             return false;
+        }
         float priority = 1;
         VkDeviceQueueCreateInfo qi{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};
         qi.queueFamilyIndex = family;
@@ -1250,14 +1273,16 @@ class Vulkan final : public Gpu::Backend
         vkEnumerateDeviceExtensionProperties(physical, nullptr, &extension_count, nullptr);
         available.resize(extension_count);
         vkEnumerateDeviceExtensionProperties(physical, nullptr, &extension_count, available.data());
-        presentation_support &= extension(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
         extensions.clear();
+#ifndef __ANDROID__
+        presentation_support &= extension(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
         if (presentation_support) extensions.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
         buffer_support &= std::all_of(std::begin(Presentation::Buffers::DeviceExtensions), std::end(Presentation::Buffers::DeviceExtensions), extension);
         foreign_support = buffer_support && extension(VK_EXT_QUEUE_FAMILY_FOREIGN_EXTENSION_NAME);
         if (buffer_support)
             extensions.insert(extensions.end(), std::begin(Presentation::Buffers::DeviceExtensions), std::end(Presentation::Buffers::DeviceExtensions));
         if (foreign_support) extensions.push_back(VK_EXT_QUEUE_FAMILY_FOREIGN_EXTENSION_NAME);
+#endif
         di.enabledExtensionCount = unsigned(extensions.size());
         di.ppEnabledExtensionNames = extensions.data();
         if (!Good(vkCreateDevice(physical, &di, nullptr, &device), "device"))
@@ -1265,6 +1290,11 @@ class Vulkan final : public Gpu::Backend
         vkGetDeviceQueue(device, family, 0, &queue);
         vkGetPhysicalDeviceProperties(physical, &properties);
         snprintf(name, sizeof name, "Vulkan: %s", properties.deviceName);
+#ifdef __ANDROID__
+        __android_log_print(ANDROID_LOG_INFO, "Neo98Gpu", "Device %s, type=%u, Vulkan=%u.%u.%u",
+            properties.deviceName, unsigned(properties.deviceType), VK_VERSION_MAJOR(properties.apiVersion),
+            VK_VERSION_MINOR(properties.apiVersion), VK_VERSION_PATCH(properties.apiVersion));
+#endif
         VkCommandPoolCreateInfo pi{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
         pi.queueFamilyIndex = family;
         pi.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
@@ -1979,6 +2009,7 @@ class Vulkan final : public Gpu::Backend
         return true;
     }
   public:
+#ifndef __ANDROID__
     bool AttachX11(void *display, unsigned long window)
     {
         if (!presentation_support || failed) return false;
@@ -2059,6 +2090,12 @@ class Vulkan final : public Gpu::Backend
             }, VK_NULL_HANDLE, buffers->Finished()) || !buffers->Take(shown, fenced)) return false;
         return fenced || Wait();
     }
+#else
+    // Android displays the existing composed CPU framebuffer. Vulkan still
+    // executes every 3D batch on the GPU; Sync reads its actual rendered pixels.
+    // There is no X11 window, DRM/KMS scanout or fake resident-image claim.
+    bool CanScanout(const unsigned char *) const override { return false; }
+#endif
     void Sync(const Gpu::Surface &surface, bool will_write) override
     {
         Submit(surface.bits == target.bits);
@@ -2317,6 +2354,7 @@ Gpu::Backend *Install()
     installed = backend.get();
     return installed;
 }
+#ifndef __ANDROID__
 bool AttachX11(void *display, unsigned long window)
 {
     auto *backend = static_cast<Vulkan *>(Install());
@@ -2340,6 +2378,14 @@ bool Draw(const unsigned char *bits, const ScreenArea &area, int canvas_width, i
 {
     return installed && installed->Draw(bits, area, canvas_width, canvas_height, shown);
 }
+#else
+bool AttachX11(void *, unsigned long) { return false; }
+bool AttachScreen(unsigned, unsigned, const unsigned long long *, unsigned) { return false; }
+void Detach() {}
+bool CanPresent(const unsigned char *) { return false; }
+bool Present(const unsigned char *, int, int, int, int) { return false; }
+bool Draw(const unsigned char *, const ScreenArea &, int, int, ScreenBuffer &) { return false; }
+#endif
 void ReadScanout(const unsigned char *bits)
 {
     if (auto *b = installed)

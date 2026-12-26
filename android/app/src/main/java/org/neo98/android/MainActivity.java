@@ -40,7 +40,7 @@ public final class MainActivity extends Activity {
     private String selected;
     private List<String> executables = Collections.emptyList();
     private TextView status, detail, selection;
-    private Button importButton, chooseButton, launchButton, desktopButton, stopButton, mouseButton, smokeButton;
+    private Button importButton, chooseButton, launchButton, fullscreenLaunchButton, desktopButton, stopButton, mouseButton, smokeButton, gpuSmokeButton, d3dProbeButton;
     private ImageView preview;
     private boolean busy, running;
     private EditText guestText;
@@ -51,14 +51,14 @@ public final class MainActivity extends Activity {
     private boolean scrollMode, fullscreenDesktop;
     private int savedOrientation;
     private int mouseMode=1, pointerButtons=0, frameWidth=0, frameHeight=0;
-    private long frameStamp=0;
+    private long frameStamp=0; private Bitmap liveFrame;
     private final android.os.Handler frameHandler=new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable pollFrame=new Runnable() {
         @Override public void run() {
             if (!running) return;
             showFrameIfNew();
             try { String state=NativeBridge.nativeStatus(); if (state!=null && !state.isEmpty() && stopButton.isEnabled()) if(!state.contentEquals(detail.getText())) detail.setText(state); } catch(Throwable ignored) {}
-            frameHandler.postDelayed(this,200);
+            frameHandler.postDelayed(this,33);
         }
     };
 
@@ -98,6 +98,8 @@ public final class MainActivity extends Activity {
         status = label("Checking native runtime…",14); ui.addView(status);
         detail = label("",13); detail.setTextIsSelectable(true); detail.setPadding(0,dp(8),0,dp(14)); ui.addView(detail);
         smokeButton=button("Test x86 runtime",v->cpuSmoke()); ui.addView(smokeButton);
+        gpuSmokeButton=button("Test Vulkan GPU",v->gpuSmoke()); ui.addView(gpuSmokeButton);
+        d3dProbeButton=button("Test Direct3D 6 hardware",v->runDirect3DTest()); ui.addView(d3dProbeButton);
         TextView installTitle=label("Windows 98 SE setup",19);
         installTitle.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
         installTitle.setPadding(0,dp(12),0,dp(6));
@@ -126,6 +128,8 @@ public final class MainActivity extends Activity {
         chooseButton = button("2   Select guest EXE",v -> chooseExecutable()); ui.addView(chooseButton);
         selection = label("",14); selection.setPadding(0,dp(6),0,dp(12)); ui.addView(selection);
         launchButton = button("3   Run guest EXE",v -> launch()); ui.addView(launchButton);
+        fullscreenLaunchButton=button("Run guest EXE fullscreen",v->launchExecutable(selected,true));
+        ui.addView(fullscreenLaunchButton);
         TextView hint = label("Experimental guest runtime. Rendering and input are limited to supported guest programs. Touch the frame to click or drag. Switch Touch: Scroll to scroll the page; controls stay pinned below. No audio or full hardware emulation is promised.",13);
         hint.setPadding(0,dp(6),0,dp(14)); ui.addView(hint);
         preview = new ImageView(this); preview.setAdjustViewBounds(true); preview.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -265,11 +269,13 @@ public final class MainActivity extends Activity {
         cancelInstallButton.setVisibility(installing?View.VISIBLE:View.GONE);
         installProgress.setVisibility(installing?View.VISIBLE:View.GONE);
         smokeButton.setEnabled(!busy && NativeBridge.available());
+        gpuSmokeButton.setEnabled(!busy && NativeBridge.available());
+        d3dProbeButton.setEnabled(!busy && NativeBridge.available() && desktopExecutable()!=null);
         if(!fullscreenDesktop) controls.setVisibility(running?View.VISIBLE:View.GONE);
         chooseButton.setEnabled(!busy && !executables.isEmpty());
         desktopButton.setEnabled(!busy && NativeBridge.available() && desktopExecutable()!=null);
         boolean valid = selected != null && executables.contains(selected);
-        launchButton.setEnabled(!busy && valid && NativeBridge.available());
+        launchButton.setEnabled(!busy && valid && NativeBridge.available()); fullscreenLaunchButton.setEnabled(!busy && valid && NativeBridge.available());
         if (valid) selection.setText("C:\\" + selected.replace('/','\\'));
         else selection.setText(GuestImport.isPreparedTree(drive) ? executables.size()+" EXE files found" : "No prepared Windows drive installed");
     }
@@ -286,6 +292,51 @@ public final class MainActivity extends Activity {
             final String message=result;
             runOnUiThread(()->{ detail.setText(message); busy=false; refresh(); });
         });
+    }
+
+    private void gpuSmoke() {
+        if(busy || !NativeBridge.available()) return;
+        busy=true; refresh(); detail.setText("Testing actual Vulkan hardware drawing and pixel readback.");
+        worker.execute(()->{
+            String result;
+            try {
+                int code=NativeBridge.nativeGpuSmoke();
+                result=(code==0?"Vulkan hardware test passed.":"Vulkan hardware test failed ("+code+").")+"\n"+NativeBridge.nativeStatus();
+            } catch(Throwable e) { result="Vulkan GPU diagnostic unavailable: "+e; }
+            final String message=result;
+            runOnUiThread(()->{detail.setText(message);busy=false;refresh();});
+        });
+    }
+
+    private void runDirect3DTest() {
+        if(busy || desktopExecutable()==null) return;
+        final String path="NEO98GPU/D3D6HAL.EXE";
+        File test=new File(drive,path), dir=test.getParentFile();
+        try {
+            if(!test.getCanonicalPath().startsWith(drive.getCanonicalPath()+File.separator))
+                throw new IOException("Diagnostic path outside guest drive");
+            if(!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Cannot create diagnostic folder");
+            byte[] code;
+            try(InputStream in=getAssets().open("D3D6HAL.EXE"); ByteArrayOutputStream bytes=new ByteArrayOutputStream()) {
+                byte[] buf=new byte[8192]; int n;
+                while((n=in.read(buf))!=-1) { bytes.write(buf,0,n); if(bytes.size()>1024*1024) throw new IOException("Diagnostic too large"); }
+                code=bytes.toByteArray();
+            }
+            if(test.exists()) {
+                if(test.length()!=code.length) throw new IOException("Existing diagnostic has different contents");
+                try(InputStream in=new FileInputStream(test)) {
+                    for(byte value:code) if(in.read()!=(value&255)) throw new IOException("Existing diagnostic has different contents");
+                }
+            } else {
+                File pending=File.createTempFile("D3D6HAL-",".tmp",dir);
+                try {
+                    try(OutputStream out=new FileOutputStream(pending)){out.write(code);}
+                    if(test.exists() || !pending.renameTo(test)) throw new IOException("Cannot safely install diagnostic");
+                } finally { if(pending.exists()) pending.delete(); }
+            }
+            executables=GuestImport.listExecutables(drive);
+            launchExecutable(path,true);
+        } catch(IOException e) { detail.setText("Direct3D test unavailable: "+e.getMessage()); }
     }
 
     private void pickIso() {
@@ -470,18 +521,21 @@ public final class MainActivity extends Activity {
     }
 
     private void showFrameIfNew() {
-        File png=new File(output,"frame.png");
-        if(!png.isFile() || png.lastModified()==frameStamp) return;
         try {
-            BitmapFactory.Options options=new BitmapFactory.Options(); options.inJustDecodeBounds=true;
-            BitmapFactory.decodeFile(png.getAbsolutePath(),options);
-            if(options.outWidth<=0 || options.outHeight<=0 || (long)options.outWidth*options.outHeight>16777216L) return;
-            Bitmap frame=BitmapFactory.decodeFile(png.getAbsolutePath());
-            if(frame==null) return;
-            boolean firstFrame=frameWidth==0; frameWidth=frame.getWidth(); frameHeight=frame.getHeight();
-            frameStamp=png.lastModified();
-            preview.setImageBitmap(frame); preview.setVisibility(View.VISIBLE); if(firstFrame && !fullscreenDesktop) scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
-        } catch(RuntimeException ignored) {}
+            long info=NativeBridge.nativeFrameInfo();
+            if(info==0 || info==frameStamp) return;
+            int w=(int)((info>>>16)&0xffff), h=(int)(info&0xffff);
+            if(w<=0 || h<=0 || (long)w*h>16777216L) return;
+            boolean firstFrame=frameWidth==0;
+            boolean newBitmap=liveFrame==null || liveFrame.getWidth()!=w || liveFrame.getHeight()!=h;
+            Bitmap frame=newBitmap?Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888):liveFrame;
+            long copied=NativeBridge.nativeCopyFrame(frame,frameStamp);
+            if(copied==0) return;
+            frameStamp=copied; frameWidth=w; frameHeight=h;
+            if(newBitmap) { liveFrame=frame; preview.setImageBitmap(frame); }
+            preview.invalidate(); preview.setVisibility(View.VISIBLE);
+            if(firstFrame && !fullscreenDesktop) scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
+        } catch(RuntimeException | LinkageError ignored) {}
     }
 
     private boolean onGuestPointer(android.view.MotionEvent e) {
@@ -576,7 +630,7 @@ public final class MainActivity extends Activity {
     private void launchExecutable(String exe, boolean desktop) {
         if (!NativeBridge.available() || exe == null || busy || !executables.contains(exe)) return;
 
-        busy=true; running=true; frameStamp=new File(output,"frame.png").lastModified(); frameWidth=frameHeight=0; pointerButtons=0; scrollMode=false; touchModeButton.setText("Touch: Mouse"); stopButton.setEnabled(true); refresh(); preview.setVisibility(View.GONE); preview.setImageDrawable(null);
+        busy=true; running=true; frameStamp=0; liveFrame=null; frameWidth=frameHeight=0; pointerButtons=0; scrollMode=false; touchModeButton.setText("Touch: Mouse"); stopButton.setEnabled(true); refresh(); preview.setVisibility(View.GONE); preview.setImageDrawable(null);
         if(desktop) enterDesktopFullscreen(); frameHandler.postDelayed(pollFrame,300);
         detail.setText("Running C:\\"+exe.replace('/','\\')+" …");
         worker.execute(() -> {

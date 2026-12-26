@@ -4,14 +4,14 @@ This Android ARM64 app embeds Neo98's native runtime; it is not a Termux wrapper
 
 ## On the phone
 
-- Android 8.0 or newer on AArch64 (arm64-v8a).
+- Android 9.0 or newer on AArch64 (arm64-v8a).
 - Install the APK built with the development signer.
 - Optionally use **Test x86 runtime** to verify a small native x86 CPU instruction sequence before importing Windows; this is not a Windows guest test.
 - Select **Choose Windows 98 SE ISO**, supply your own compatible setup image and genuine product key, and choose **Install Windows 98** when this native build supports setup. Progress and cancellation are available. The Java UI does not save the key, and a failed or canceled installation does not replace the existing drive.
 - **Advanced: import prepared Neo98 ZIP** is a fallback for existing Neo98 installations. The ZIP must include both the root .neo98-index sidecar and WINDOWS directory at its root (or inside one enclosing directory). A plain Windows folder or ISO is not a prepared drive tree.
 - No Windows files, valid product keys, or activation tools are supplied by this app.
-- Choose **Select guest EXE**, search for the program, then **Run guest EXE**.
-- If the runtime renders a frame, touch it for left/right mouse interaction; use the text field and special keys or Stop to control the run. Guest program compatibility is experimental. A library load, a returned success code, or a rendered frame alone are not proof that all functions of a guest program work.
+- Use **Start Windows 98** for the original Explorer shell in immersive landscape mode. Alternatively choose **Select guest EXE**, search for the program, then **Run guest EXE**.
+- If the runtime renders a frame, touch it for left/right mouse interaction; use the text field and special keys or Stop to control the run. **Touch: Scroll** switches setup page gestures; **Menu** reveals controls in full-screen desktop mode. Guest program compatibility is experimental. A library load, a returned success code, or a rendered frame alone are not proof that all functions of a guest program work.
 
 The Android Storage Access Framework supplies a stream; a selected ISO is copied with a 2 GiB size limit and ISO9660 descriptor validation; a prepared ZIP tree is extracted into private internal app storage, with a 12 GiB uncompressed / 4 GiB per-file / 160,000-entry limit and a 256 MiB storage reserve. The import protects against relative traversal, absolute paths, duplicate and case-conflicting names. It replaces a prior drive only after a new tree has been extracted and checked. Game/app-created output can be written inside private storage by Neo98. Uninstalling the Android app deletes this data.
 
@@ -24,6 +24,8 @@ Prerequisites: JDK, Android SDK platform 35 and build-tools 35.0.0. First compil
 ```
 
 The script checks the ELF architecture and rejects missing libneo98_android.so. Supply required native dependencies alongside it, such as libc++_shared.so if your native build uses the shared C++ runtime. An unsigned intermediate is not an installable deliverable. The script aligns the actual APK with 16 KiB native library alignment and verifies its project-local development signature. Do not use the development signer as a production release credential.
+
+Optional `-GraphicsProbeAsset` packages the locally built open-source Direct3D 6 diagnostic for the GPU test button. The Vulkan backend build includes a native GPU smoke test and the upstream regression executable.
 
 The final APK is written to build/android-apk/Neo98-arm64.apk by default.
 

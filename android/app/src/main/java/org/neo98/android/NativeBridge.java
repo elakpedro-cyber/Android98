@@ -19,6 +19,9 @@ final class NativeBridge {
     static native void nativeCancelInstall();
     static native String nativeStatus();
     static native int nativeCpuSmoke();
+    static native int nativeGpuSmoke();
+    static native long nativeFrameInfo();
+    static native long nativeCopyFrame(android.graphics.Bitmap bitmap,long last);
     static native int nativeRunInteractive(String driveC, String guestExe, String outputDir);
     static native void nativeStop();
     static native void nativePointer(int x, int y, int buttons);

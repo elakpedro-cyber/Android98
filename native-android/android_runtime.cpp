@@ -5,6 +5,9 @@
 #include "x86_app.h"
 #undef private
 #include "linux_session.h"
+#include "host_gpu.h"
+#include "gpu_backend.h"
+#include "android_frame.h"
 #include <android/log.h>
 #include <jni.h>
 #include <mutex>
@@ -74,7 +77,7 @@ static int Run(const char *drive_c, const char *guest_exe, const char *output_di
     if (!lock.owns_lock()) return 3;
     if (!drive_c || !*drive_c || !guest_exe || !*guest_exe || !output_dir || !*output_dir)
     { SetStatus("Drive, guest executable, and output directory are required"); return 2; }
-    InteractiveGuard guard(interactive);
+    InteractiveGuard guard(interactive); if(interactive) AndroidFrame::Reset();
     setenv("NEO98_CPU", "unicorn", 1);
     std::string executable(guest_exe), root(drive_c), output(output_dir);
     if (executable.size() < 3 || executable[1] != ':')
@@ -95,7 +98,13 @@ static int Run(const char *drive_c, const char *guest_exe, const char *output_di
     std::vector<std::string> args = {"neo98-android", "--drive-c", root, "--registry", registry};
     std::vector<char *> argv;
     for (auto &arg : args) argv.push_back(arg.data());
-    SetStatus("Loading Windows runtime data and starting guest");
+    auto *gpu = HostGpu::Install();
+    X86::Application::SetGpuBackend(gpu);
+    if (gpu)
+        __android_log_print(ANDROID_LOG_INFO, "Neo98Gpu", "Guest renderer %s; D3D shaders pixel=%d vertex=%d; Glide=%d",
+            gpu->Name(), int(gpu->PixelShaders()), int(gpu->VertexShaders()), int(gpu->Glide()));
+    else __android_log_write(ANDROID_LOG_WARN, "Neo98Gpu", "No GPU backend; guest uses existing 2D software rendering");
+    SetStatus(std::string("Loading Windows runtime data; renderer: ") + (gpu ? gpu->Name() : "software 2D"));
     struct FlushRegistry { ~FlushRegistry() { Registry::Flush(); } } flush_registry;
     LinuxHost::Session session(static_cast<int>(argv.size()), argv.data(), options);
     if (!session.Start())
@@ -116,14 +125,21 @@ static int Run(const char *drive_c, const char *guest_exe, const char *output_di
         if (rename(temporary.c_str(), screenshot.c_str()) != 0) { remove(temporary.c_str()); return false; }
         return true;
     };
-    if (interactive) SetStatus("Guest started; interactive software-frame runtime");
+    if (interactive) SetStatus(std::string("Guest started; renderer: ") + (gpu ? gpu->Name() : "software 2D") + " (composed frame readback)");
     while (!session.Finished() && !stop_requested && (interactive || std::chrono::steady_clock::now() < deadline))
     {
         if (interactive) DrainInput(*session.app);
         session.app->Pump(8);
         if (interactive && std::chrono::steady_clock::now() >= next_frame) {
-            if (!capture()) { SetStatus("Frame capture failed; stopping guest"); return 1; }
-            next_frame = std::chrono::steady_clock::now() + std::chrono::milliseconds(200);
+            session.app->SyncSurfaces();
+            User::Render();
+            int w=0,h=0; User::PixelsSize(w,h);
+            const auto *pixels=reinterpret_cast<const unsigned char*>(session.app->ConsolePixels());
+            if(pixels){w=800;h=600;}else pixels=User::Pixels();
+            // Some guests briefly have no materialized surface on startup.
+            // The UI retains its last good picture until the next one.
+            AndroidFrame::Publish(pixels,w,h);
+            next_frame = std::chrono::steady_clock::now() + std::chrono::milliseconds(33);
         }
         if (X86::Application::SessionWaitingForInput()) {
             if (!interactive && User::LiveWindows()) break;
@@ -215,4 +231,56 @@ extern "C" JNIEXPORT void JNICALL Java_org_neo98_android_NativeBridge_nativeKey(
 extern "C" JNIEXPORT jint JNICALL Java_org_neo98_android_NativeBridge_nativeCpuSmoke(JNIEnv *, jobject)
 {
     return neo98_android_cpu_smoke();
+}
+
+extern "C" JNIEXPORT jint JNICALL Java_org_neo98_android_NativeBridge_nativeGpuSmoke(JNIEnv *, jobject)
+{
+    // This backend's retained GPU state belongs to one guest thread.
+    std::unique_lock<std::mutex> lock(run_mutex, std::try_to_lock);
+    if (!lock.owns_lock()) return 3;
+    auto *gpu = HostGpu::Install();
+    if (!gpu) { SetStatus("Vulkan hardware backend unavailable"); return 1; }
+    std::vector<unsigned> pixels(64*64, 0);
+    Gpu::Surface surface;
+    surface.bits = reinterpret_cast<unsigned char *>(pixels.data());
+    surface.width = surface.height = 64; surface.pitch = 64*4; surface.bit_count = 32;
+    surface.r_mask = 0xff0000; surface.g_mask = 0xff00; surface.b_mask = 0xff;
+    surface.owner = 0xffffff00u; surface.handle = 1; surface.generation = 1;
+    Gpu::State state; state.viewport_width = state.viewport_height = 64; state.render[22] = 1;
+    struct Vertex { float x,y,z,rhw; unsigned color; };
+    const Vertex vertices[] = {{4,4,0,1,0xffff0000},{60,4,0,1,0xffff0000},{4,60,0,1,0xffff0000}};
+    Gpu::Draw draw; draw.primitive = Gpu::TriangleList; draw.fvf = 0x44;
+    draw.stride = sizeof(Vertex); draw.vertices = reinterpret_cast<const unsigned char *>(vertices);
+    draw.vertex_count = 3; draw.primitive_count = 1;
+    auto render = [&]() {
+        if (!gpu->Begin(surface, nullptr)) return false;
+        gpu->Clear(1, 0xff0000ff, 1, 0, nullptr, 0, state);
+        gpu->Draw(draw, state); gpu->End(); gpu->Sync(surface, false);
+        return (pixels[63*64+63] & 0xffffff) == 0xff;
+    };
+    bool okay = render() && (pixels[16*64+16] & 0xffffff) == 0xff0000;
+    bool shader = gpu->PixelShaders();
+    if (okay && shader) {
+        const unsigned tokens[] = {0xffff0100u, 1, 0x800f0000u, 0xa0e40000u, 0xffff};
+        state.pixel_shader = {tokens, 5, 0xffff};
+        state.ps_constants[0][1] = state.ps_constants[0][3] = 1;
+        okay = render() && (pixels[16*64+16] & 0xffffff) == 0x00ff00;
+    }
+    gpu->Forget(surface.owner, surface.handle);
+    gpu->Release(surface.bits, pixels.size()*4);
+    const std::string description = std::string(gpu->Name()) +
+        (okay ? " GPU triangle/readback passed" : " GPU triangle/readback FAILED") +
+        (shader ? " (including programmable pixel shader)" : " (fixed-function only)");
+    SetStatus(description);
+    __android_log_write(okay ? ANDROID_LOG_INFO : ANDROID_LOG_ERROR, "Neo98Gpu", description.c_str());
+    return okay ? 0 : 1;
+}
+
+extern "C" JNIEXPORT jlong JNICALL Java_org_neo98_android_NativeBridge_nativeFrameInfo(JNIEnv *, jobject)
+{
+    return AndroidFrame::Info();
+}
+extern "C" JNIEXPORT jlong JNICALL Java_org_neo98_android_NativeBridge_nativeCopyFrame(JNIEnv *env,jobject,jobject bitmap,jlong last)
+{
+    return AndroidFrame::Copy(env,bitmap,last);
 }

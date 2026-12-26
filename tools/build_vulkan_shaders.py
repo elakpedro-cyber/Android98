@@ -33,7 +33,10 @@ def generate(output=None, compiler=None):
                 defines += ['-DNEO98_SPECIALIZE_FIXED=1']
             if stage.startswith('flat_'):
                 defines += ['-DNEO98_FLAT=1']
-            subprocess.run([compiler, '-V', '--target-env', 'vulkan1.0', *defines,
+            # Android NDK ships glslc, which takes the same GLSL but uses
+            # a different option spelling. Keep glslangValidator for Linux.
+            options = ['--target-env=vulkan1.0'] if Path(compiler).stem == 'glslc' else ['-V', '--target-env', 'vulkan1.0']
+            subprocess.run([compiler, *options, *defines,
                             str(ROOT / 'tools/shaders' / name), '-o', str(binary)], check=True,
                            capture_output=True)
             data = binary.read_bytes()

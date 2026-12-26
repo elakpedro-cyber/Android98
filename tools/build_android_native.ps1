@@ -3,7 +3,8 @@ param(
     [string]$Sdk = "$PSScriptRoot/../build/android-sdk",
     [string]$NdkVersion = "27.2.12479018",
     [int]$Api = 28,
-    [int]$Jobs = 12
+    [int]$Jobs = 12,
+    [switch]$FixedFunctionOnly
 )
 $ErrorActionPreference = "Stop"
 $root = (Resolve-Path "$PSScriptRoot/..").Path
@@ -21,11 +22,18 @@ if ($IsWindows) {
     if (!(Get-Command sh.exe -ErrorAction SilentlyContinue)) { throw "Install Git for Windows (QEMU configure needs a POSIX shell)" }
 }
 $out = "$root/build/android-native"
+$shaderc = "$root/build/android-shaderc/libs/c++_static/arm64-v8a/libshaderc.a"
+if ($FixedFunctionOnly) {
+    $shaderc = ""
+} elseif (!(Test-Path -LiteralPath $shaderc)) {
+    & "$PSScriptRoot/build_android_shaderc.ps1" -Sdk $Sdk -NdkVersion $NdkVersion -Api $Api -Jobs ([Math]::Min($Jobs,6))
+    if (!(Test-Path -LiteralPath $shaderc)) { throw "Android shader compiler missing" }
+}
 & $cmake -S "$root/native-android" -B $out -G Ninja "-DCMAKE_MAKE_PROGRAM=$ninja" `
     "-DCMAKE_TOOLCHAIN_FILE=$ndk/build/cmake/android.toolchain.cmake" `
     "-DANDROID_ABI=arm64-v8a" "-DANDROID_PLATFORM=android-$Api" `
     "-DANDROID_STL=c++_static" "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON" `
-    "-DCMAKE_BUILD_TYPE=Release" "-DCMAKE_CXX_FLAGS_RELEASE=-O1 -DNDEBUG"
+    "-DCMAKE_BUILD_TYPE=Release" "-DCMAKE_CXX_FLAGS_RELEASE=-O1 -DNDEBUG" "-DNEO98_SHADERC_A=$shaderc"
 if ($LASTEXITCODE) { throw "Android configuration failed ($LASTEXITCODE)" }
 & $cmake --build $out --parallel $Jobs --target neo98_android neo98_android_smoke
 if ($LASTEXITCODE) { throw "Android compilation failed ($LASTEXITCODE)" }
