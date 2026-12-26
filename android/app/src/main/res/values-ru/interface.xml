@@ -13,7 +13,7 @@
     <string name="windows_setup_import" formatted="false">"Установка / импорт Windows"</string>
     <string name="hide_diagnostics" formatted="false">"Скрыть диагностику"</string>
     <string name="advanced_diagnostics" formatted="false">"Дополнительно / диагностика"</string>
-    <string name="version_subtitle" formatted="false">"Android ARM64 / 0.4.13 бета"</string>
+    <string name="version_subtitle" formatted="false">"Android ARM64 / 0.4.16 бета"</string>
     <string name="appearance_prefix" formatted="false">"Тема: "</string>
     <string name="start_windows" formatted="false">"Запустить Windows 98"</string>
     <string name="intro" formatted="false">"Запускайте программы Windows 98 SE на ARM64. Для установки используйте свой ISO и ключ продукта или импортируйте готовый диск."</string>
@@ -248,16 +248,29 @@
     <string name="editor_key_advanced_hint">Введите число от 1 до 255 или шестнадцатеричный код от 0x01 до 0xFF. Редкие и зарезервированные коды могут не работать.</string>
     <string name="editor_key_advanced_invalid">Введите 1–255 или 0x01–0xFF</string>
     <string name="editor_key_raw_label">Код %1$s</string>
-    <string name="network_on">Интернет Windows: включён</string>
-    <string name="network_off">Интернет Windows: выключен</string>
-    <string name="network_help">По умолчанию выключен. Изменения действуют при следующем запуске гостя. Диагностика графики всегда без сети. Проверка сети запускается только вручную.</string>
+    <string name="network_on">Интернет Windows (WAN): включён</string>
+    <string name="network_off">Интернет Windows (WAN): выключен</string>
+    <string name="network_help">LAN доступен автоматически через доверенный Wi-Fi, точку доступа или Ethernet. Интернет (WAN) по умолчанию выключен. Настройка и IP локальной сети применяются при следующем запуске гостя. Графическая диагностика изолирована.</string>
     <string name="network_allowed">разрешён</string>
     <string name="network_blocked">запрещён</string>
-    <string name="network_session">Сеть: сейчас %1$s | следующий запуск %2$s (нажми для изменения)</string>
-    <string name="network_enable_title">Разрешить Windows доступ к сети?</string>
+    <string name="network_session">Интернет: сейчас %1$s | далее %2$s</string>
+    <string name="network_enable_title">Разрешить Windows интернет (WAN)?</string>
     <string name="network_enable">Разрешить при следующем запуске</string>
-    <string name="network_restart_disable">В текущем сеансе доступ к сети ещё разрешён. Останови и запусти гостя снова, чтобы отключить сеть.</string>
-    <string name="network_warning">Windows 98 и Internet Explorer устарели и небезопасны в интернете. Используй только доверенные игры и серверы. Современный HTTPS может не работать. Neo98 не пробрасывает порты роутера автоматически; не выставляй старую Windows в интернет. Используется текущее подключение Android без изменения его сетевых настроек. Изменения действуют только при следующем запуске гостя.</string>
-    <string name="network_test">Проверить сеть Windows</string>
-    <string name="network_test_off">Сначала включи Интернет Windows на главном экране.</string>
+    <string name="network_restart_disable">В текущем сеансе интернет ещё разрешён. Останови и запусти гостя снова, чтобы отключить WAN. Доверенная локальная сеть останется доступной.</string>
+    <string name="network_warning">Windows 98 и Internet Explorer устарели и небезопасны в интернете. Используй только доверенные сети, игры и серверы. Современный HTTPS может не работать. Neo98 не использует UPnP и не пробрасывает порты роутера автоматически; не выставляй старую Windows в интернет. Используется текущее подключение Android без изменения его сетевых настроек. Изменения WAN действуют при следующем запуске гостя.</string>
+    <string name="network_test">Проверить интернет Windows</string>
+    <string name="network_test_off">Сначала включи Интернет Windows (WAN) на главном экране.</string>
+    <string name="lan_ip_button">IP для подключения</string>
+    <string name="lan_ip_title">IP для подключения</string>
+    <string name="lan_ip_peer">Введи этот IP в игре: %1$s</string>
+    <string name="lan_ip_session">Адрес текущего сеанса: %1$s</string>
+    <string name="lan_ip_current">Текущая локальная сеть Android: %1$s</string>
+    <string name="lan_ip_missing">Нет подходящего локального IPv4-адреса для этого сеанса. Подключись к Wi-Fi, включи точку доступа или подключи Ethernet на Android. Изолированная графическая диагностика не использует LAN.</string>
+    <string name="lan_ip_unavailable">Не удалось определить локальный адрес. Убедись, что установлена актуальная версия Neo98.</string>
+    <string name="lan_same_network">Друг должен быть в той же доверенной сети Wi-Fi, точки доступа или Ethernet. Интернет для этого не нужен. Neo98 не пробрасывает порты роутера и не использует UPnP.</string>
+    <string name="lan_loopback">127.0.0.1 работает только на этом устройстве, не передавай его другу.</string>
+    <string name="lan_restart">Гость использует IP, выбранный при запуске. После смены Wi-Fi, точки доступа или Ethernet перезапусти гостя. Настройки VPN не меняются. Android или режим блокировки VPN всё ещё могут запрещать локальную маршрутизацию.</string>
+    <string name="lan_copy">Копировать IP</string>
+    <string name="lan_copied">IP скопирован</string>
+    <string name="lan_test">Проверить локальное подключение</string>
 </resources>

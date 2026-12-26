@@ -23,6 +23,29 @@
 
 namespace {
 std::mutex run_mutex, status_mutex, input_mutex;
+std::mutex lan_info_mutex;
+bool lan_session_active=false;
+std::string lan_session_info, last_idle_lan_info;
+struct LanSessionInfo {
+    explicit LanSessionInfo(bool interactive,const HostNet::LanEndpoint &lan):active(interactive){
+        if(active){std::lock_guard<std::mutex> lock(lan_info_mutex);lan_session_active=true;lan_session_info=lan.Info();}
+    }
+    ~LanSessionInfo(){if(active){std::lock_guard<std::mutex> lock(lan_info_mutex);lan_session_active=false;lan_session_info.clear();}}
+    bool active;
+};
+bool IsLanDiagnostic(const std::string &exe) {
+    std::string path=exe;
+    for(char &c:path){if(c=='/')c='\\';if(c>='a'&&c<='z')c=char(c-'a'+'A');}
+    return path=="C:\\NEO98GPU\\LANCHECK.EXE"||path=="C:\\NEO98GPU\\LANCHK15.EXE"||path=="C:\\NEO98GPU\\LANCHK16.EXE";
+}
+bool IsIsolatedDiagnostic(const std::string &exe) {
+    std::string path=exe;
+    for(char &c:path){if(c=='/')c='\\';if(c>='a'&&c<='z')c=char(c-'a'+'A');}
+    constexpr const char *reserved="C:\\NEO98GPU\\";
+    if(path.compare(0,strlen(reserved),reserved)!=0)return false;
+    const auto name=path.substr(strlen(reserved));
+    return name!="NETCHECK.EXE"&&name!="LANCHECK.EXE"&&name!="LANCHK15.EXE"&&name!="LANCHK16.EXE";
+}
 std::atomic<bool> interactive_active{false}, stop_requested{false};
 std::atomic<float> requested_refresh_hz{AndroidFrame::default_refresh_hz};
 std::atomic<bool> fast_cursor_enabled{false};
@@ -167,7 +190,7 @@ struct JavaString
     ~JavaString() { if (text) env->ReleaseStringUTFChars(str, text); }
 };
 }
-static int Run(const char *drive_c, const char *guest_exe, const char *output_dir, bool interactive, int desktop_width=0, int desktop_height=0, const char *shared_dir=nullptr, bool network_enabled=false)
+static int Run(const char *drive_c, const char *guest_exe, const char *output_dir, bool interactive, int desktop_width=0, int desktop_height=0, const char *shared_dir=nullptr, bool network_enabled=false, std::uint64_t lan_network_handle=0)
 {
     std::unique_lock<std::mutex> lock(run_mutex, std::try_to_lock);
     if (!lock.owns_lock()) return 3;
@@ -206,7 +229,8 @@ static int Run(const char *drive_c, const char *guest_exe, const char *output_di
     }
     // Explicit per-run opt-in only. Headless/nativeRun and all callers that
     // do not pass the interactive setting retain the disconnected cable.
-    options.offline = !(interactive && network_enabled);
+    const bool isolated=!interactive||IsIsolatedDiagnostic(executable);
+    options.offline = isolated||IsLanDiagnostic(executable)||!network_enabled;
     options.net_listen = "127.0.0.1";
     options.microphone = false;
     options.quiet = true;
@@ -236,9 +260,24 @@ static int Run(const char *drive_c, const char *guest_exe, const char *output_di
     SetStatus(std::string("Loading Windows runtime data; CPU: ")+cpu_name+"; renderer: " + (gpu ? gpu->Name() : "software 2D"));
     struct FlushRegistry { ~FlushRegistry() { Registry::Flush(); } } flush_registry;
     LinuxHost::Session session(static_cast<int>(argv.size()), argv.data(), options);
-    session.network.RestrictListenersToLoopback();
-    __android_log_print(ANDROID_LOG_INFO,"Neo98Network","Guest IPv4 TCP/UDP %s; TCP listeners loopback only",
-                        options.offline?"offline":"enabled");
+    HostNet::LanEndpoint lan=isolated?HostNet::LanEndpoint{}:session.network.DiscoverLan();
+    if(isolated)lan_network_handle=0;
+    if(lan_network_handle){
+        std::lock_guard<std::mutex> lock(lan_info_mutex);
+        // Java obtained its handle from a fresh idle nativeLanInfo sample.
+        // A Wi-Fi/hotspot change between that query and startup must not
+        // attach a socket to a different network. Fail LAN closed.
+        if(!lan||lan.Info()!=last_idle_lan_info){
+            __android_log_write(ANDROID_LOG_WARN,"Neo98Network","LAN changed before launch; network handle rejected; LAN disabled for this session");
+            lan={};lan_network_handle=0;
+        }
+    }
+    session.network.RestrictAndroidLan(lan,lan_network_handle);
+    LanSessionInfo lan_info(interactive,lan);
+    __android_log_print(ANDROID_LOG_INFO,"Neo98Network",
+        "Guest IPv4 Internet %s; LAN %s; socket routing %s; TCP listeners confined to selected interface / loopback",
+        options.offline?"off":"on",lan?lan.Info().c_str():"unavailable",
+        lan_network_handle?"matched Android network":"normal route");
     if (!session.Start())
     {
         if (session.app) loaded_root = root;
@@ -388,7 +427,7 @@ static int Run(const char *drive_c, const char *guest_exe, const char *output_di
 }
 extern "C" int neo98_android_run(const char *drive_c, const char *guest_exe, const char *output_dir)
 {
-    return Run(drive_c, guest_exe, output_dir, false, 0, 0, nullptr, false);
+    return Run(drive_c, guest_exe, output_dir, false, 0, 0, nullptr, false, 0);
 }
 extern "C" int neo98_android_cpu_smoke()
 {
@@ -436,11 +475,25 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_neo98_android_NativeBridge_nativeS
 }
 
 extern "C" JNIEXPORT jint JNICALL Java_org_neo98_android_NativeBridge_nativeRunInteractive(
-    JNIEnv *env, jobject, jstring drive, jstring exe, jstring output, jint desktop_width, jint desktop_height, jstring shared, jboolean networkEnabled)
+    JNIEnv *env, jobject, jstring drive, jstring exe, jstring output, jint desktop_width, jint desktop_height, jstring shared, jboolean networkEnabled, jlong lanNetworkHandle)
 {
     JavaString a(env, drive), b(env, exe), c(env, output);
     JavaString d(env, shared);
-    return Run(a.text, b.text, c.text, true, desktop_width, desktop_height, d.text, networkEnabled==JNI_TRUE);
+    return Run(a.text, b.text, c.text, true, desktop_width, desktop_height, d.text, networkEnabled==JNI_TRUE, static_cast<std::uint64_t>(lanNetworkHandle));
+}
+extern "C" JNIEXPORT jstring JNICALL Java_org_neo98_android_NativeBridge_nativeLanInfo(
+    JNIEnv *env, jclass)
+{
+    {
+        std::lock_guard<std::mutex> lock(lan_info_mutex);
+        if(lan_session_active)return env->NewStringUTF(lan_session_info.c_str());
+    }
+    HostNet::PosixSockets probe;
+    const auto info=probe.DiscoverLan().Info();
+    std::lock_guard<std::mutex> lock(lan_info_mutex);
+    if(lan_session_active)return env->NewStringUTF(lan_session_info.c_str());
+    last_idle_lan_info=info;
+    return env->NewStringUTF(info.c_str());
 }
 extern "C" JNIEXPORT void JNICALL Java_org_neo98_android_NativeBridge_nativeSetRefreshRate(
     JNIEnv *, jclass, jfloat hz)

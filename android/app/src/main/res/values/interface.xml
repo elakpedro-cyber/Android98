@@ -13,7 +13,7 @@
     <string name="windows_setup_import" formatted="false">"Windows setup / import"</string>
     <string name="hide_diagnostics" formatted="false">"Hide diagnostics"</string>
     <string name="advanced_diagnostics" formatted="false">"Advanced / diagnostics"</string>
-    <string name="version_subtitle" formatted="false">"Android ARM64 / 0.4.13 beta"</string>
+    <string name="version_subtitle" formatted="false">"Android ARM64 / 0.4.16 beta"</string>
     <string name="appearance_prefix" formatted="false">"Appearance: "</string>
     <string name="start_windows" formatted="false">"Start Windows 98"</string>
     <string name="intro" formatted="false">"Run Windows 98 SE apps on ARM64. Install with your own ISO and product key, or import a prepared drive."</string>
@@ -248,16 +248,29 @@
     <string name="editor_key_advanced_hint">Enter a decimal number (1–255) or hexadecimal code (0x01–0xFF). Unusual or reserved codes may not work.</string>
     <string name="editor_key_advanced_invalid">Enter 1–255 or 0x01–0xFF</string>
     <string name="editor_key_raw_label">Code %1$s</string>
-    <string name="network_on">Windows internet: enabled</string>
-    <string name="network_off">Windows internet: disabled</string>
-    <string name="network_help">Off by default. Changes apply to the next guest launch. Graphics diagnostics are always offline. The network test runs only when requested.</string>
+    <string name="network_on">Windows internet (WAN): enabled</string>
+    <string name="network_off">Windows internet (WAN): disabled</string>
+    <string name="network_help">LAN is automatic on trusted Wi-Fi, hotspot or Ethernet. Internet (WAN) is off by default. Changes and LAN address snapshots apply on the next guest launch. Graphics diagnostics stay isolated.</string>
     <string name="network_allowed">allowed</string>
     <string name="network_blocked">blocked</string>
-    <string name="network_session">Network access: now %1$s | next launch %2$s (tap to change)</string>
-    <string name="network_enable_title">Allow Windows network access?</string>
+    <string name="network_session">Internet: now %1$s | next %2$s</string>
+    <string name="network_enable_title">Allow Windows internet (WAN)?</string>
     <string name="network_enable">Allow next launch</string>
-    <string name="network_restart_disable">Network access is still allowed for this guest session. Stop and restart the guest to disable it.</string>
-    <string name="network_warning">Windows 98 and Internet Explorer are obsolete and unsafe online. Use only trusted games and servers. Modern HTTPS may not work. Neo98 does not automatically forward router ports; do not expose the old guest to the internet. This uses your existing Android connection without changing Android data settings. Changes apply only after the next guest launch.</string>
-    <string name="network_test">Test Windows network</string>
-    <string name="network_test_off">Enable Windows internet on the main screen first.</string>
+    <string name="network_restart_disable">Internet access is still allowed for this guest session. Stop and restart the guest to disable WAN; trusted LAN remains available.</string>
+    <string name="network_warning">Windows 98 and Internet Explorer are obsolete and unsafe online. Use only trusted networks, games and servers. Modern HTTPS may not work. Neo98 does not use UPnP or automatically forward router ports; do not expose the old guest to the internet. This uses your existing Android connection without changing Android network settings. WAN changes apply on the next guest launch.</string>
+    <string name="network_test">Test Windows internet</string>
+    <string name="network_test_off">Enable Windows internet (WAN) on the main screen first.</string>
+    <string name="lan_ip_button">IP for connection</string>
+    <string name="lan_ip_title">IP for connection</string>
+    <string name="lan_ip_peer">Enter this IP in the game: %1$s</string>
+    <string name="lan_ip_session">Guest session address: %1$s</string>
+    <string name="lan_ip_current">Current Android LAN: %1$s</string>
+    <string name="lan_ip_missing">No eligible LAN IPv4 address is available for this session. Connect to Wi-Fi, enable a hotspot or connect Ethernet on Android. Isolated graphics diagnostics do not have LAN.</string>
+    <string name="lan_ip_unavailable">Could not determine the LAN address. Make sure the current Neo98 runtime is installed.</string>
+    <string name="lan_same_network">Your friend must be on the same trusted Wi-Fi, hotspot or Ethernet network. WAN is not required. Neo98 does not forward router ports or use UPnP.</string>
+    <string name="lan_loopback">127.0.0.1 is local to this device; do not give it to your friend.</string>
+    <string name="lan_restart">The guest uses the LAN address selected at startup. Restart the guest after changing Wi-Fi, hotspot or Ethernet. VPN settings are not changed. Android or VPN lockdown may still block local routing.</string>
+    <string name="lan_copy">Copy IP</string>
+    <string name="lan_copied">IP copied</string>
+    <string name="lan_test">Test local connection</string>
 </resources>

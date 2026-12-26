@@ -40,7 +40,7 @@ add_library(neo98_android SHARED android_runtime.cpp android_installer.cpp ${NEO
 target_include_directories(neo98_android PRIVATE "${ROOT}/src" "${ROOT}/tools")
 target_compile_definitions(neo98_android PRIVATE NEO98_RUNTIME_CONTENT NEO98_NO_REGISTRY_IMAGE)
 target_compile_options(neo98_android PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Werror=implicit-fallthrough>)
-target_link_libraries(neo98_android PRIVATE unicorn log dl z)
+target_link_libraries(neo98_android PRIVATE unicorn log dl z android)
 add_executable(neo98_android_smoke android_smoke.cpp)
 target_link_libraries(neo98_android_smoke PRIVATE neo98_android)
 

@@ -145,6 +145,9 @@ class Sockets
     // wildcard into 127.0.0.1; a user who wants the guest reachable from the
     // network sets that on the host.
     virtual U ListenAddress(U address) = 0;
+    // A LAN-only host may keep a guest UDP endpoint on its selected source
+    // address rather than widening a fixed port to every host interface.
+    virtual bool MayWidenUdp(U destination = 0) { (void)destination; return true; }
     // The network cable (the host's menu Network). While
     // it is out, the adapter keeps its address and the loopback works, but
     // nothing reaches the network: the provider drops what goes out and

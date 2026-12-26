@@ -56,6 +56,170 @@ static void outboundTcp(PosixSockets &net,U address){
     net.Close(id);close(peer);close(raw);
 }
 
+static NetHost::Interface nic(const char *name,U address,U mask,bool loop=false){
+    NetHost::Interface i{};i.address=address;i.mask=mask;i.loopback=loop;
+    std::strncpy(i.name,name,sizeof i.name-1);return i;
+}
+static void selection(){
+    const auto wlan=nic("wlan0",0xc0a80042,0xffffff00); // 192.168.0.66/24
+    const auto vgate=nic("vgate0",0xac1ecb9b,0xffffffff);
+    const auto tun=nic("tun0",0xac100002,0xffffffff);
+    NetHost::Interface phones[]={vgate,tun,wlan};
+    auto selected=HostNet::SelectLan(phones,3);
+    assert(selected&&selected.Info()=="192.168.0.66/24 (wlan0)");
+    assert(selected.Contains(0xc0a80001)&&!selected.Contains(0xc0a80101)&&!selected.Contains(0xac100002));
+    const auto ap=nic("ap_br_wlan1",0xc0a82b01,0xffffff00);
+    const auto w2=nic("wlan2",0x0a000002,0xffffff00);
+    NetHost::Interface hotspot[]={wlan,w2,ap};
+    assert(HostNet::SelectLan(hotspot,3).name=="ap_br_wlan1");
+    for(const char *name:{"ap0","ap_br0","ap_br_ap0","ap_br_wlan0","ap_br_wlan1","softap0","swlan0","wlan2","eth0"})
+        assert(HostNet::LanCandidate(nic(name,0xc0a82b01,0xffffff00)));
+    for(const char *name:{"lo","tun0","vgate0","rmnet_data0","ccmni0","br0","wlanX","ap_bridge","veth0","vpn0"})
+        assert(!HostNet::LanCandidate(nic(name,0xc0a82b01,0xffffff00)));
+    assert(!HostNet::LanCandidate(nic("wlan0",0xc0a82b01,0xffffffff)));
+    assert(!HostNet::LanCandidate(nic("wlan0",0xc0a82b01,0xfffffffe)));
+    assert(!HostNet::LanCandidate(nic("wlan0",0xc0a82b01,0xfffe0000))); // supernet includes public
+    assert(!HostNet::LanCandidate(nic("wlan0",0xc0a82b01,0xff00ff00))); // noncontiguous
+    assert(!HostNet::LanCandidate(nic("wlan0",0xc0a82b00,0xffffff00))); // network
+    assert(!HostNet::LanCandidate(nic("wlan0",0xc0a82bff,0xffffff00))); // broadcast
+    assert(!HostNet::LanCandidate(nic("wlan0",0x64400001,0xffffff00))); // CGNAT
+    assert(!HostNet::LanCandidate(nic("wlan0",0x08080808,0xffffff00)));
+    assert(!HostNet::LanCandidate(nic("wlan0",0xa9fe0101,0xffffff00)));
+    assert(!HostNet::LanCandidate(nic("wlan0",0xc0a82b01,0xffffff00,true)));
+    assert(!HostNet::SelectLan(phones,2));
+    puts("PASS: strict RFC1918 masks, Wi-Fi/hotspot priority and VPN/cellular rejection");
+}
+static void lanRoundTrip(const HostNet::LanEndpoint &lan){
+    PosixSockets net;net.RestrictAndroidLan(lan);
+    assert(net.ConfigureListen("any")&&!net.SetListen("0.0.0.0"));
+    assert(net.LanInfo()==lan.Info()&&net.ListenAddress(0)==lan.address);
+    net.SetOnline(false);
+    assert(!net.Online()&&!net.MayWidenUdp()&&net.Query("disabled.invalid",0)==-1);
+    int listener=net.Open(true);assert(listener>=0);
+    assert(!net.Bind(listener,net.ListenAddress(0),0)&&!net.Listen(listener,1));
+    U local=0,port=0;assert(!net.Name(listener,false,local,port)&&local==lan.address&&port);
+    auto ep=endpoint(lan.address,port);int client=socket(AF_INET,SOCK_STREAM,0);
+    assert(client>=0&&!connect(client,(sockaddr*)&ep,sizeof ep));
+    assert(waitNet(net,listener,NetHost::Readable));U remote=0,remotePort=0;
+    int accepted=net.Accept(listener,remote,remotePort);assert(accepted>=0&&lan.Contains(remote));
+    assert(send(client,"ok",2,0)==2&&waitNet(net,accepted,NetHost::Readable));
+    char data[8]={};assert(net.Receive(accepted,data,sizeof data,0,nullptr,nullptr)==2&&!memcmp(data,"ok",2));
+    net.Close(accepted);net.Close(listener);close(client);
+    // A fixed-port LAN-only UDP host receives actual datagrams without ever
+    // widening away from the chosen interface.
+    int udp=net.Open(false);assert(udp>=0);
+    assert(!net.Bind(udp,net.ListenAddress(0),0));
+    assert(!net.Name(udp,false,local,port)&&local==lan.address&&port);
+    int sender=socket(AF_INET,SOCK_DGRAM,0);assert(sender>=0);
+    ep=endpoint(lan.address,port);
+    assert(sendto(sender,"lan",3,0,(sockaddr*)&ep,sizeof ep)==3);
+    assert(waitNet(net,udp,NetHost::Readable));
+    assert(net.Receive(udp,data,sizeof data,0,&remote,&remotePort)==3&&!memcmp(data,"lan",3)&&lan.Contains(remote));
+    assert(net.SendTo(udp,"ok",2,0,remote,remotePort)==2&&ready(sender,POLLIN));
+    assert(recv(sender,data,sizeof data,0)==2&&!memcmp(data,"ok",2));
+    net.Close(udp);close(sender);
+    outboundTcp(net,lan.address);udpRoundTrip(net,lan.address);
+    int blocked=net.Open(true);assert(blocked>=0);
+    assert(net.Connect(blocked,0xc0000201,9)==-NetHost::InProgress&&net.Poll(blocked)==0);
+    net.Close(blocked);
+    blocked=net.Open(false);assert(blocked>=0);
+    assert(net.Bind(blocked,0x0aeeff01,0)==-NetHost::AddressNotAvailable);
+    assert(net.SendTo(blocked,"drop",4,0,0xc0000201,9)==4);
+    assert(!net.Name(blocked,false,local,port)&&!local&&!port);net.Close(blocked);
+    net.SetOnline(true);assert(net.MayWidenUdp());
+    int wide=net.Open(true);assert(wide>=0&&!net.Bind(wide,0,0)&&net.Listen(wide,1)==-NetHost::Access);
+    net.Close(wide);
+    puts("PASS: Internet OFF real LAN TCP listener/client, UDP fixed-port host/client, WAN blocks, WAN-on widening restored");
+}
+
+#ifdef NEO98_NETWORK_TEST_HOOK
+// Test the exact route decision points on real sockets without pretending
+// that QEMU has Android's netd or a real Android Network handle.
+static constexpr std::uint64_t FakeHandle=0x123456789abcdef0ull;
+static std::vector<std::uint64_t> routeCalls;
+static bool failBind=false,failClear=false;
+static int fakeBinding(std::uint64_t handle,int fd){
+    assert(fd>=0);
+    routeCalls.push_back(handle);
+    if((handle&&failBind)||(!handle&&failClear)){errno=EACCES;return -1;}
+    return 0;
+}
+static void networkHandleTests(const HostNet::LanEndpoint &lan){
+    PosixSockets net;net.RestrictAndroidLan(lan,FakeHandle);net.SetNetworkBindingTestHook(fakeBinding);
+    net.SetOnline(false);routeCalls.clear();
+    int udp=net.Open(false);assert(udp>=0);
+    assert(!net.Bind(udp,0,0)&&routeCalls==std::vector<std::uint64_t>{FakeHandle});
+    // A forbidden Internet address must never cause a network bind/clear or
+    // a real send syscall, even with a valid LAN handle.
+    assert(net.SendTo(udp,"drop",4,0,0xc0000201,9)==4);
+    assert(routeCalls.size()==1);net.Close(udp);
+    routeCalls.clear();outboundTcp(net,lan.address);
+    assert(routeCalls==std::vector<std::uint64_t>{FakeHandle});
+    routeCalls.clear();udpRoundTrip(net,lan.address);
+    assert(routeCalls==std::vector<std::uint64_t>{FakeHandle});
+    // An unmarked socket refused by Android retains the normal OS route.
+    // The route callback is not retried for each packet, and the WAN-off
+    // destination guard still discards non-LAN traffic before any send.
+    failBind=true;routeCalls.clear();udp=net.Open(false);assert(udp>=0);
+    assert(!net.Bind(udp,0,0)&&routeCalls==std::vector<std::uint64_t>{FakeHandle});
+    U host=1,port=1;assert(!net.Name(udp,false,host,port)&&host==lan.address&&port);
+    int local=socket(AF_INET,SOCK_DGRAM,0);assert(local>=0);
+    auto dest=endpoint(lan.address);assert(!bind(local,(sockaddr*)&dest,sizeof dest));
+    assert(net.SendTo(udp,"lan",3,0,lan.address,rawPort(local))==3&&ready(local,POLLIN));
+    char data[8]={};assert(recv(local,data,sizeof data,0)==3&&!memcmp(data,"lan",3));
+    assert(net.SendTo(udp,"drop",4,0,0xc0000201,9)==4);
+    assert(routeCalls==std::vector<std::uint64_t>{FakeHandle});
+    net.Close(udp);close(local);
+    routeCalls.clear();outboundTcp(net,lan.address);
+    assert(routeCalls==std::vector<std::uint64_t>{FakeHandle});
+    failBind=false;
+
+    net.SetOnline(true);
+    assert(!net.MayWidenUdp(lan.address)&&net.MayWidenUdp(0xc0000201));
+    routeCalls.clear();outboundTcp(net,Loop);assert(routeCalls.empty());
+    routeCalls.clear();outboundTcp(net,lan.address);
+    assert(routeCalls==std::vector<std::uint64_t>{FakeHandle});
+    // An unbound TCP listener on LAN must be pinned BEFORE listen;
+    // accepted sockets keep the mark without trying a post-connect bind.
+    routeCalls.clear();int listener=net.Open(true);assert(listener>=0&&!net.Listen(listener,1));
+    assert(routeCalls==std::vector<std::uint64_t>{FakeHandle});
+    assert(!net.Name(listener,false,host,port)&&host==lan.address&&port);
+    int client=socket(AF_INET,SOCK_STREAM,0);assert(client>=0);auto ep=endpoint(lan.address,port);
+    assert(!connect(client,(sockaddr*)&ep,sizeof ep)&&waitNet(net,listener,NetHost::Readable));
+    U peer=0,peerPort=0;int accepted=net.Accept(listener,peer,peerPort);assert(accepted>=0&&lan.Contains(peer));
+    assert(net.Send(accepted,"ok",2,0)==2&&routeCalls.size()==1);
+    net.Close(accepted);net.Close(listener);close(client);
+
+    // Mixed unconnected UDP destinations: switch to selected LAN for LAN,
+    // clear the socket-specific mark before a destination outside the CIDR.
+    // Use loopback instead of any real external WAN for this regression.
+    int localReceiver=socket(AF_INET,SOCK_DGRAM,0),lanReceiver=socket(AF_INET,SOCK_DGRAM,0);
+    assert(localReceiver>=0&&lanReceiver>=0);
+    ep=endpoint(Loop);assert(!bind(localReceiver,(sockaddr*)&ep,sizeof ep));
+    ep=endpoint(lan.address);assert(!bind(lanReceiver,(sockaddr*)&ep,sizeof ep));
+    udp=net.Open(false);assert(udp>=0&&!net.Bind(udp,0,0));
+    routeCalls.clear();
+    assert(net.SendTo(udp,"lan",3,0,lan.address,rawPort(lanReceiver))==3&&ready(lanReceiver,POLLIN));
+    char bytes[8]={};assert(recv(lanReceiver,bytes,sizeof bytes,0)==3);
+    assert(routeCalls==std::vector<std::uint64_t>{FakeHandle});
+    failClear=true;
+    assert(net.SendTo(udp,"no",2,0,Loop,rawPort(localReceiver))==-NetHost::NetworkUnreachable);
+    pollfd probe{localReceiver,POLLIN,0};assert(poll(&probe,1,50)==0);
+    failClear=false;
+    assert(net.SendTo(udp,"local",5,0,Loop,rawPort(localReceiver))==5&&ready(localReceiver,POLLIN));
+    assert(recv(localReceiver,bytes,sizeof bytes,0)==5);
+    assert((routeCalls==std::vector<std::uint64_t>{FakeHandle,0,0}));
+    assert(net.SendTo(udp,"lan",3,0,lan.address,rawPort(lanReceiver))==3&&ready(lanReceiver,POLLIN));
+    assert(routeCalls.back()==FakeHandle);
+    net.Close(udp);close(localReceiver);close(lanReceiver);
+    // Handle zero means ordinary route, including hotspot configurations
+    // without a published Android Network.
+    PosixSockets fallback;fallback.RestrictAndroidLan(lan,0);fallback.SetNetworkBindingTestHook(fakeBinding);
+    fallback.SetOnline(false);routeCalls.clear();udpRoundTrip(fallback,lan.address);assert(routeCalls.empty());
+    puts("PASS: matched LAN network handle binding, inherited TCP listener mark, WAN-default reset, denied-LAN system-route fallback, failed-clear rejection, handle-zero fallback");
+}
+#endif
+
 #if defined(__ANDROID__) && defined(__aarch64__)
 alignas(64) thread_local volatile int bionic_tls_alignment;
 #endif
@@ -63,6 +227,7 @@ int main(){
 #if defined(__ANDROID__) && defined(__aarch64__)
     bionic_tls_alignment=1;
 #endif
+    selection();
     // Existing desktop behavior remains configurable, but the opt-in Android
     // session explicitly installs the restricted policy.
     setenv("NEO98_NET_LISTEN","any",1);
@@ -106,6 +271,15 @@ int main(){
         assert(!net.Bind(denied,address,0));assert(net.Listen(denied,1)==-NetHost::Access);net.Close(denied);
         outboundTcp(net,address);udpRoundTrip(net,address);
         puts("PASS: explicit non-loopback TCP listener denied; TCP/UDP client roundtrip via local host interface");
+        // WSL eth0's actual RFC1918 endpoint is used, never an invented bind.
+        const auto lan=net.DiscoverLan();
+        if(lan){
+            lanRoundTrip(lan);
+#ifdef NEO98_NETWORK_TEST_HOOK
+            networkHandleTests(lan);
+#endif
+        }
+        else puts("SKIP: no eligible private Wi-Fi/hotspot/ethernet LAN address");
     }else puts("SKIP: no non-loopback IPv4 interface for local route test");
     // DNS uses the provider's real asynchronous path. Localhost resolves
     // locally; no external resolver/network infrastructure required.

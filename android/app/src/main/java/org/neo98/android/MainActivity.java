@@ -65,8 +65,8 @@ public final class MainActivity extends AppCompatActivity {
     private boolean fastCursor, cursorBridgeFailed;
     private boolean busy, running;
     private Button cpuButton, profileButton,editLayoutButton;
-    private Button networkButton,guestNetworkButton,networkProbeButton;
-    private boolean networkPreferred,networkSessionAllowed;
+    private Button networkButton,guestNetworkButton,networkProbeButton,lanProbeButton;
+    private boolean wanPreferred,wanSessionAllowed;
     private boolean fexAvailable,cpuFex;
     private GuestKeyboardView guestKeyboard;
     private FrameLayout homeStage,guestSurface;
@@ -453,9 +453,11 @@ public final class MainActivity extends AppCompatActivity {
         cpuButton=button(cpuLabel(),v->chooseCpu());
         cpuButton.setVisibility(fexAvailable?View.VISIBLE:View.GONE);
         runtime.addView(cpuButton);
-        networkPreferred=getPreferences(MODE_PRIVATE).getBoolean("guest_network_enabled",GuestNetworkPolicy.DEFAULT_ENABLED);
+        wanPreferred=getPreferences(MODE_PRIVATE).getBoolean("guest_network_enabled",GuestNetworkPolicy.DEFAULT_ENABLED);
         networkButton=button("",v->toggleGuestNetwork());
         runtime.addView(networkButton,new LinearLayout.LayoutParams(-1,-2));
+        Button lanIpButton=button(getString(R.string.lan_ip_button),v->showLanIp());
+        runtime.addView(lanIpButton,new LinearLayout.LayoutParams(-1,-2));
         TextView networkHelp=label(getString(R.string.network_help),12);
         networkHelp.setPadding(0,0,0,dp(6));runtime.addView(networkHelp);
         updateNetworkUi();
@@ -524,10 +526,12 @@ public final class MainActivity extends AppCompatActivity {
         graphicsProbeButton=button(getString(R.string.graphics_tests),v->chooseGraphicsProbe());
         diagnosticsSection.addView(graphicsProbeButton);
         networkProbeButton=button(getString(R.string.network_test),v->{
-            if(!networkPreferred){Toast.makeText(this,R.string.network_test_off,Toast.LENGTH_LONG).show();return;}
+            if(!wanPreferred){Toast.makeText(this,R.string.network_test_off,Toast.LENGTH_LONG).show();return;}
             runGraphicsProbe("NETCHECK.EXE","probes/NETCHECK.EXE");
         });
         diagnosticsSection.addView(networkProbeButton);
+        lanProbeButton=button(getString(R.string.lan_test),v->runGraphicsProbe("LANCHK16.EXE","probes/LANCHK16.EXE"));
+        diagnosticsSection.addView(lanProbeButton);
         TextView about=label(getString(R.string.about),12);
         about.setPadding(0,dp(6),0,dp(8)); diagnosticsSection.addView(about);
         preview = new GuestCursorView(this); preview.setAdjustViewBounds(true); preview.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -591,7 +595,11 @@ public final class MainActivity extends AppCompatActivity {
         keyboardRow.addView(layoutEditorButton,new LinearLayout.LayoutParams(0,-2,1));
         controls.addView(keyboardRow);
         guestNetworkButton=button("",v->toggleGuestNetwork());
-        controls.addView(guestNetworkButton,new LinearLayout.LayoutParams(-1,-2));
+        Button guestLanButton=button(getString(R.string.lan_ip_button),v->showLanIp());
+        LinearLayout networkRow=new LinearLayout(this);
+        networkRow.addView(guestNetworkButton,new LinearLayout.LayoutParams(0,-2,2));
+        networkRow.addView(guestLanButton,new LinearLayout.LayoutParams(0,-2,1));
+        controls.addView(networkRow);
         updateNetworkUi();
         guestKeyboard=new GuestKeyboardView(this,this::sendGuestKey,this::closeGuestKeyboard);
         guestKeyboard.setVisibility(View.GONE);
@@ -718,6 +726,7 @@ public final class MainActivity extends AppCompatActivity {
         gpuSmokeButton.setEnabled(!busy && NativeBridge.available());
         d3dProbeButton.setEnabled(!busy && NativeBridge.available() && desktopExecutable()!=null); graphicsProbeButton.setEnabled(!busy && NativeBridge.available() && desktopExecutable()!=null);
         networkProbeButton.setEnabled(!busy && NativeBridge.available() && desktopExecutable()!=null);
+        lanProbeButton.setEnabled(!busy && NativeBridge.available() && desktopExecutable()!=null);
         if(!fullscreenDesktop) controls.setVisibility(running?View.VISIBLE:View.GONE);
         chooseButton.setEnabled(!busy && !executables.isEmpty());
         desktopButton.setEnabled(!busy && NativeBridge.available() && desktopExecutable()!=null);
@@ -731,25 +740,54 @@ public final class MainActivity extends AppCompatActivity {
         else selection.setText(GuestImport.isPreparedTree(drive) ? executables.size()+getString(R.string.exe_found) : getString(R.string.no_drive));
     }
 
+    private void showLanIp(){
+        String raw=null;
+        boolean unsupported=false;
+        try{
+            if(NativeBridge.available())raw=NativeBridge.nativeLanInfo();
+            else unsupported=true;
+        }catch(LinkageError | RuntimeException e){unsupported=true;}
+        final LanInfo info=LanInfo.parse(raw);
+        MaterialAlertDialogBuilder dialog=new MaterialAlertDialogBuilder(this).setTitle(R.string.lan_ip_title);
+        if(info==null){
+            boolean missing=!unsupported&&(raw==null||raw.isEmpty());
+            dialog.setMessage(getString(missing?R.string.lan_ip_missing:R.string.lan_ip_unavailable)+"\n\n"
+                +getString(R.string.lan_loopback)+"\n"+getString(R.string.lan_restart))
+                .setPositiveButton(android.R.string.ok,null);
+        }else{
+            String message=getString(R.string.lan_ip_peer,info.ip)+"\n"
+                +getString(running?R.string.lan_ip_session:R.string.lan_ip_current,info.details())+"\n\n"
+                +getString(R.string.lan_same_network)+"\n"+getString(R.string.lan_loopback)+"\n"+getString(R.string.lan_restart);
+            dialog.setMessage(message).setPositiveButton(R.string.lan_copy,(d,w)->{
+                android.content.ClipboardManager clipboard=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+                if(clipboard!=null){
+                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText(getString(R.string.lan_ip_title),info.ip));
+                    Toast.makeText(this,R.string.lan_copied,Toast.LENGTH_SHORT).show();
+                }
+            }).setNegativeButton(android.R.string.ok,null);
+        }
+        dialog.show();
+    }
+
     private void updateNetworkUi(){
-        if(networkButton!=null)networkButton.setText(getString(networkPreferred?R.string.network_on:R.string.network_off));
+        if(networkButton!=null)networkButton.setText(getString(wanPreferred?R.string.network_on:R.string.network_off));
         if(guestNetworkButton!=null){
             guestNetworkButton.setText(getString(R.string.network_session,
-                getString(networkSessionAllowed?R.string.network_allowed:R.string.network_blocked),
-                getString(networkPreferred?R.string.network_allowed:R.string.network_blocked)));
+                getString(wanSessionAllowed?R.string.network_allowed:R.string.network_blocked),
+                getString(wanPreferred?R.string.network_allowed:R.string.network_blocked)));
             guestNetworkButton.setEnabled(running);
         }
     }
     private void setNetworkPreference(boolean enabled){
-        networkPreferred=enabled;
+        wanPreferred=enabled;
         getPreferences(MODE_PRIVATE).edit().putBoolean("guest_network_enabled",enabled).apply();
         updateNetworkUi();
     }
     private void toggleGuestNetwork(){
         if(busy&&!running)return;
-        if(networkPreferred){
+        if(wanPreferred){
             setNetworkPreference(false);
-            if(running&&networkSessionAllowed)
+            if(running&&wanSessionAllowed)
                 Toast.makeText(this,R.string.network_restart_disable,Toast.LENGTH_LONG).show();
             return;
         }
@@ -821,7 +859,7 @@ public final class MainActivity extends AppCompatActivity {
     private void runGraphicsProbe(String name,String asset) {
         if(busy || desktopExecutable()==null) return;
         final boolean networkProbe="NETCHECK.EXE".equals(name);
-        if(networkProbe&&!networkPreferred){Toast.makeText(this,R.string.network_test_off,Toast.LENGTH_LONG).show();return;}
+        if(networkProbe&&!wanPreferred){Toast.makeText(this,R.string.network_test_off,Toast.LENGTH_LONG).show();return;}
         final String path="NEO98GPU/"+name;
         File test=new File(drive,path), dir=test.getParentFile();
         try {
@@ -1543,8 +1581,8 @@ public final class MainActivity extends AppCompatActivity {
     private void launchExecutable(String exe, boolean desktop,boolean diagnostic) {
         if (!NativeBridge.available() || exe == null || busy || !executables.contains(exe)) return;
 
-        final boolean networkForThisRun=GuestNetworkPolicy.allowedForRun(networkPreferred,diagnostic,exe);
-        networkSessionAllowed=networkForThisRun;
+        final boolean wanForThisRun=GuestNetworkPolicy.wanAllowedForRun(wanPreferred,diagnostic,exe);
+        wanSessionAllowed=wanForThisRun;
         activeExe=exe;runProfile=profileFor(exe);overlayMouseButtons=0;gesturePointer.cancel();relativeTouch.cancel();
         guestKeyboard.resetSession();
         busy=true; running=true; NativeBridge.nativeResetFrame(); frameStamp=0; liveFrame=null; livePixels=null; frameWidth=frameHeight=0; scrollMode=false; touchModeButton.setText(getString(R.string.touch_mouse)); stopButton.setEnabled(true); refresh(); preview.setVisibility(View.GONE); preview.setImageDrawable(null);
@@ -1565,7 +1603,8 @@ public final class MainActivity extends AppCompatActivity {
                 if (!output.isDirectory() && !output.mkdirs()) throw new IOException(getString(R.string.output_folder));
                 File png = new File(output,"frame.png");
                 if (png.exists() && !png.delete()) throw new IOException(getString(R.string.stale_frame));
-                int code = NativeBridge.nativeRunInteractive(drive.getAbsolutePath(),guestPath(exe),output.getAbsolutePath(),guestMode[0],guestMode[1],sharedAvailable()?sharedRoot.getAbsolutePath():null,networkForThisRun);
+                final long lanNetworkHandle=AndroidLanNetwork.selectedHandle(getApplicationContext());
+                int code = NativeBridge.nativeRunInteractive(drive.getAbsolutePath(),guestPath(exe),output.getAbsolutePath(),guestMode[0],guestMode[1],sharedAvailable()?sharedRoot.getAbsolutePath():null,wanForThisRun,lanNetworkHandle);
                 String nativeStatus = localizedStatus(NativeBridge.nativeStatus());
                 message=getString(R.string.native_returned)+code+".\n"+nativeStatus;
                 if (png.isFile()) {
@@ -1579,7 +1618,7 @@ public final class MainActivity extends AppCompatActivity {
             final String m=message; final Bitmap b=frame;
             runOnUiThread(()->{
                 detail.setText(m); if (b!=null) { preview.setImageBitmap(b); preview.setVisibility(View.VISIBLE); }
-                abandonControlEditor(); closeGuestKeyboard(); releaseInputs(); disableFastCursor(); running=false; networkSessionAllowed=false; busy=false; resetPerformance(); leaveDesktopFullscreen(); activeExe=null; refresh();
+                abandonControlEditor(); closeGuestKeyboard(); releaseInputs(); disableFastCursor(); running=false; wanSessionAllowed=false; busy=false; resetPerformance(); leaveDesktopFullscreen(); activeExe=null; refresh();
             });
         });
     }

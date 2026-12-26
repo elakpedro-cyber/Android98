@@ -18,8 +18,10 @@
 // dropped. Win98 has no media sense on this card; nothing tells the guest.
 #pragma once
 #include "../src/net_host.h"
+#include "host_lan.h"
 #include <arpa/inet.h>
 #include <cerrno>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -48,6 +50,8 @@
 #include <linux/if_link.h>
 #ifdef __ANDROID__
 #include <linux/sockios.h>
+#include <android/multinetwork.h>
+#include <android/log.h>
 #endif
 #endif
 #if defined(__APPLE__)
@@ -78,27 +82,44 @@ class PosixSockets : public NetHost::Sockets
         address = ntohl(parsed.s_addr);
         return true;
     }
-    // Android uses the same IPv4 provider for client connections, but never
-    // permits guest TCP listeners on a host network interface. Configure this
-    // before the session starts; no environment or guest bind may widen it.
-    void RestrictListenersToLoopback()
+    // Snapshot one explicitly selected private LAN, or keep loopback only.
+    // This is an Android session policy, not a desktop --net-listen override.
+    void RestrictAndroidLan(const LanEndpoint &endpoint, std::uint64_t network_handle = 0)
     {
-        loopback_listeners_only = true;
-        listen_address = 0x7f000001;
+        android_restricted = true;
+        // Re-validate a supplied snapshot, including its name and mask.
+        NetHost::Interface check{};
+        check.address=endpoint.address;check.mask=endpoint.mask;
+        if(endpoint.name.size()<sizeof check.name)
+            memcpy(check.name,endpoint.name.c_str(),endpoint.name.size()+1);
+        lan=LanCandidate(check);
+        lan_network=lan?network_handle:0;
+        listen_address=lan?lan.address:0x7f000001;
     }
-    // Startup: the existing environment override wins over machine/CLI
-    // settings on desktop hosts only.
+    void RestrictListenersToLoopback() { RestrictAndroidLan({}); }
+#ifdef NEO98_NETWORK_TEST_HOOK
+    // Injectable only in the standalone regression harness; production
+    // calls the NDK socket binding API directly.
+    void SetNetworkBindingTestHook(int (*hook)(std::uint64_t,int)) { network_test_hook=hook; }
+#endif
+    LanEndpoint DiscoverLan()
+    {
+        NetHost::Interface found[64]{};
+        return SelectLan(found,Interfaces(found,64));
+    }
+    std::string LanInfo() const {return lan.Info();}
+    // Desktop environment overrides remain unchanged. Android has one pinned
+    // LAN / loopback address; no environment or guest may widen listeners.
     bool ConfigureListen(const std::string &policy)
     {
-        if (loopback_listeners_only) return SetListen("127.0.0.1");
+        if (android_restricted) {listen_address=lan?lan.address:0x7f000001;return true;}
         const char *override = getenv("NEO98_NET_LISTEN");
         return SetListen(override && *override ? override : policy.c_str());
     }
-    // Changes affect future binds/listeners. Existing sockets keep their address.
     bool SetListen(const char *policy)
     {
         U address;
-        if (!ParseListen(policy, address) || (loopback_listeners_only && !Loopback(address))) return false;
+        if (!ParseListen(policy, address) || (android_restricted && address!=listen_address)) return false;
         listen_address = address;
         return true;
     }
@@ -137,7 +158,7 @@ class PosixSockets : public NetHost::Sockets
     unsigned connect_timeout = 21;
     void SetOnline(bool on)
     {
-        if (!on)
+        if (!on && !android_restricted)
         {
             // The host's own addresses stay local while the cable is out.
             std::lock_guard<std::mutex> hold(lock);
@@ -184,12 +205,28 @@ class PosixSockets : public NetHost::Sockets
     }
     int Bind(int id, U address, U port) override
     {
+        // In LAN-only Android mode even a wildcard client is tied to the
+        // selected interface (or loopback). Explicit VPN/cellular addresses
+        // are not usable guest source endpoints while Internet is off.
+        if (android_restricted && !online) {
+            if (!address) address=listen_address;
+            if (!ListenerAddressAllowed(address))return -NetHost::AddressNotAvailable;
+        }
+        // A LAN-only source bind, or a fixed-port UDP listener on the
+        // selected LAN, must be marked before bind. In WAN mode a TCP
+        // source bind alone is not a listener, so defer marking to Listen
+        // or a LAN Connect instead of diverting outbound WAN connections.
+        if(android_restricted && lan && address==lan.address &&
+           (!online || (id>=0&&(size_t)id<held.size()&&!held[id].stream&&port))) {
+            const int routed=RouteLanNetwork(id,true);
+            if(routed<0)return routed;
+        }
         const sockaddr_in in = Address(address, port);
         return Result(::bind(Fd(id), (const sockaddr *)&in, sizeof in));
     }
     int Listen(int id, int backlog) override
     {
-        if (loopback_listeners_only)
+        if (android_restricted)
         {
             U address = 0, port = 0;
             const int result = Name(id, false, address, port);
@@ -201,8 +238,13 @@ class PosixSockets : public NetHost::Sockets
             {
                 const int bound = Bind(id, listen_address, 0);
                 if (bound < 0) return bound;
+                address=listen_address;
             }
-            else if (!Loopback(address)) return -NetHost::Access;
+            else if (!ListenerAddressAllowed(address)) return -NetHost::Access;
+            if(lan && address==lan.address) {
+                const int routed=RouteLanNetwork(id,true);
+                if(routed<0)return routed;
+            }
         }
         return Result(::listen(Fd(id), backlog > 0 ? backlog : 5));
     }
@@ -213,7 +255,7 @@ class PosixSockets : public NetHost::Sockets
         const int fd = ::accept(Fd(id), (sockaddr *)&in, &length);
         if (fd < 0) return -Map(errno);
         // Without the cable no connection comes in from the network.
-        if ((loopback_listeners_only && !Loopback(ntohl(in.sin_addr.s_addr))) ||
+        if ((android_restricted && !Local(ntohl(in.sin_addr.s_addr))) ||
             (!online && !Local(ntohl(in.sin_addr.s_addr))))
         {
             ::close(fd);
@@ -227,8 +269,12 @@ class PosixSockets : public NetHost::Sockets
 #endif
         address = ntohl(in.sin_addr.s_addr);
         port = ntohs(in.sin_port);
+        // The accepted socket inherits the listening socket's network mark.
+        // Do not try to bind an already connected accepted TCP socket.
+        const bool inherited=id>=0&&(size_t)id<held.size()&&held[id].network_bound;
         const int accepted = Keep(fd);
         held[accepted].stream = true;
+        held[accepted].network_bound=inherited;
         held[accepted].peer = address;
         return accepted;
     }
@@ -239,6 +285,7 @@ class PosixSockets : public NetHost::Sockets
         h.peer = address;
         h.peer_port = port;
         // A stream to the network without the cable: the SYN goes nowhere.
+        if (android_restricted && !online && !h.stream && !Local(address))return -NetHost::NetworkUnreachable;
         if (!online && h.stream && !Local(address))
         {
             h.waiting = true;
@@ -246,6 +293,8 @@ class PosixSockets : public NetHost::Sockets
             h.deadline = std::chrono::steady_clock::now() + std::chrono::seconds(connect_timeout);
             return -NetHost::InProgress;
         }
+        if (const int local=EnsureLanSource(id,address);local<0)return local;
+        if (const int routed=RouteDestination(id,address);routed<0)return routed;
         const sockaddr_in in = Address(address, port);
         return Result(::connect(Fd(id), (const sockaddr *)&in, sizeof in));
     }
@@ -259,12 +308,18 @@ class PosixSockets : public NetHost::Sockets
         if (!online && id >= 0 && (size_t)id < held.size() && !held[id].stream && held[id].peer &&
             !Local(held[id].peer))
             return (int)bytes;   // a datagram is lost on the wire
+        // A connected TCP/UDP socket was routed before connect. No WAN
+        // destination may ever leave through a LAN-pinned descriptor.
+        if(android_restricted&&id>=0&&(size_t)id<held.size()&&held[id].network_bound&&
+            !Local(held[id].peer))return -NetHost::NetworkUnreachable;
         const ssize_t sent = ::send(Fd(id), data, bytes, SendFlags(flags));
         return sent < 0 ? -Map(errno) : (int)sent;
     }
     int SendTo(int id, const void *data, U bytes, int flags, U address, U port) override
     {
         if (!online && !Local(address)) return (int)bytes;   // lost on the wire
+        if (const int local=EnsureLanSource(id,address);local<0)return local;
+        if (const int routed=RouteDestination(id,address);routed<0)return routed;
 #if defined(__linux__)
         // Linux writes its own identifier into an echo request of a ping
         // socket; the answer gets the guest's back (Receive).
@@ -279,7 +334,7 @@ class PosixSockets : public NetHost::Sockets
     {
         if (Cut(id))
             return Held_(id).waiting || Held_(id).timed_out ? -NetHost::NotConnected : -NetHost::WouldBlock;
-        if (!online) Drop(id);
+        if (!online && !Drop(id)) return -NetHost::WouldBlock;
         sockaddr_in in{};
         socklen_t length = sizeof in;
         int host_flags = 0;
@@ -291,6 +346,10 @@ class PosixSockets : public NetHost::Sockets
 #endif
         const ssize_t got = ::recvfrom(Fd(id), data, bytes, host_flags, (sockaddr *)&in, &length);
         if (got < 0) return -Map(errno);
+        // Defense in depth: never expose a non-LAN datagram in LAN-only mode
+        // even if it arrived after the pre-read filter.
+        if (android_restricted && !online && id>=0 && (size_t)id<held.size() &&
+            !held[id].stream && !Local(ntohl(in.sin_addr.s_addr)))return -NetHost::WouldBlock;
         if (address && port)
         {
             *address = ntohl(in.sin_addr.s_addr);
@@ -350,7 +409,9 @@ class PosixSockets : public NetHost::Sockets
     {
         // An offline Android session must not emit a multicast membership
         // report merely because a guest asks to join a network group.
-        if (loopback_listeners_only && !online) return -NetHost::NetworkUnreachable;
+        if (android_restricted && !online) return -NetHost::NetworkUnreachable;
+        // Multicast is outside the selected private unicast subnet.
+        if(const int routed=RouteLanNetwork(id,false);routed<0)return routed;
         ip_mreq request{};
         request.imr_multiaddr.s_addr = htonl(group);
         request.imr_interface.s_addr = htonl(local);
@@ -407,6 +468,7 @@ class PosixSockets : public NetHost::Sockets
     }
     int Pending(int id) override
     {
+        if(!online && !Drop(id))return 0;
         int bytes = 0;
         if (ioctl(Fd(id), FIONREAD, &bytes) < 0) return -Map(errno);
         return bytes;
@@ -449,7 +511,7 @@ class PosixSockets : public NetHost::Sockets
             }
             if (h.timed_out) return NetHost::Failed | NetHost::Writable;
             if (Cut(id)) return 0;
-            if (!online) Drop(id);
+            if (!online && !Drop(id)) return 0;
         }
         pollfd p{fd, POLLIN | POLLOUT | POLLPRI, 0};
         if (::poll(&p, 1, 0) <= 0) return 0;
@@ -483,7 +545,7 @@ class PosixSockets : public NetHost::Sockets
     {
         // The guest DNS bridge itself drops questions with the cable out.
         // Keep the Android provider fail-closed even if called directly.
-        if (loopback_listeners_only && !online) return -1;
+        if (android_restricted && !online) return -1;
         std::lock_guard<std::mutex> hold(lock);
         int ticket = -1;
         for (size_t i = 0; i < lookups.size(); ++i)
@@ -635,6 +697,7 @@ class PosixSockets : public NetHost::Sockets
     // This address policy is also used by fixed-port UDP clients. Preserve
     // explicit local source addresses; restricted TCP is enforced in Listen.
     U ListenAddress(U address) override { return address ? address : listen_address; }
+    bool MayWidenUdp(U destination=0) override { return !android_restricted || (online && !lan.Contains(destination)); }
 
   private:
     struct Answered
@@ -692,14 +755,86 @@ class PosixSockets : public NetHost::Sockets
         return true;
     }
     static bool Loopback(U address) { return (address >> 24) == 127; }
+    bool ListenerAddressAllowed(U address) const {return Loopback(address)||(lan&&address==lan.address);}
+    int EnsureLanSource(int id,U destination) {
+        if(!android_restricted||online||Loopback(destination)||!lan.Contains(destination))return 0;
+        U address=0,port=0;
+        const int r=Name(id,false,address,port);
+        if(r<0)return r;
+        if(!address&&!port)return Bind(id,lan.address,0);
+        return address==lan.address?0:-NetHost::NetworkUnreachable;
+    }
+    // Only the selected destination CIDR can request this network. A WAN
+    // send on an unconnected UDP socket clears any previous LAN binding
+    // before the syscall, or fails if Android refuses the change.
+    int RouteDestination(int id,U destination) {
+        if(!android_restricted||!lan_network)return 0;
+        const bool use_lan=lan.Contains(destination);
+        if(use_lan){
+            U source=0,port=0;
+            const int r=Name(id,false,source,port);
+            if(r<0)return r;
+            if(source&&source!=lan.address)return -NetHost::AddressNotAvailable;
+        }
+        return RouteLanNetwork(id,use_lan);
+    }
+    int RouteLanNetwork(int id,bool use_lan) {
+        if(!android_restricted||!lan_network)return 0;
+        if(id<0||(size_t)id>=held.size()||Fd(id)<0)return -NetHost::Invalid;
+        if(held[id].network_bound==use_lan)return 0;
+        if(use_lan && held[id].network_fallback)return 0;
+        const std::uint64_t handle=use_lan?lan_network:0;
+        int result=-1;
+#ifdef NEO98_NETWORK_TEST_HOOK
+        if(network_test_hook)result=network_test_hook(handle,Fd(id));else errno=ENOSYS;
+#elif defined(__ANDROID__)
+        result=android_setsocknetwork(static_cast<net_handle_t>(handle),Fd(id));
+#else
+        errno=ENOSYS;
+#endif
+        if(result!=0){
+            const int error=errno;
+            // Android may prohibit an app's explicit use of a physical
+            // network (e.g. VPN policy). If the descriptor was never marked
+            // to LAN, let the OS keep its own route. Existing CIDR and WAN-off
+            // checks still apply. Never ignore failure to clear a LAN mark.
+            if(use_lan&&!held[id].network_bound){
+                held[id].network_fallback=true;
+                if(!warned_lan_fallback){
+                    warned_lan_fallback=true;
+#if defined(__ANDROID__) && !defined(NEO98_NETWORK_TEST_HOOK)
+                    __android_log_print(ANDROID_LOG_WARN,"Neo98Network","Android refused LAN network; using system route; VPN may block UDP (errno=%d)",error);
+#else
+                    fprintf(stderr,"Android refused LAN network; using system route; VPN may block UDP (errno=%d)\n",error);
+#endif
+                }
+                return 0;
+            }
+#if defined(__ANDROID__) && !defined(NEO98_NETWORK_TEST_HOOK)
+            __android_log_print(ANDROID_LOG_WARN,"Neo98Network","%s socket network binding failed: errno=%d; packet blocked",
+                                use_lan?"LAN":"Default",error);
+#else
+            fprintf(stderr,"NET %s socket network binding failed: errno=%d; packet blocked\n",use_lan?"LAN":"Default",error);
+#endif
+            return -NetHost::NetworkUnreachable;
+        }
+        held[id].network_bound=use_lan;
+        return 0;
+    }
+#ifdef NEO98_NETWORK_TEST_HOOK
+    int (*network_test_hook)(std::uint64_t,int)=nullptr;
+#endif
     U listen_address = 0x7f000001;
-    bool loopback_listeners_only = false;
+    bool android_restricted = false;
+    LanEndpoint lan;
+    std::uint64_t lan_network=0;
+    bool warned_lan_fallback=false;
     // The cable, and what each socket has to do with it.
     std::atomic<bool> online{true};
     std::vector<U> own;   // the host's addresses when the cable was pulled
     struct Held
     {
-        bool stream = false;
+        bool stream = false, network_bound = false, network_fallback = false;
         U peer = 0, peer_port = 0;   // 0: not connected
         bool waiting = false;        // a connection attempt into the void
         bool timed_out = false;
@@ -778,7 +913,9 @@ class PosixSockets : public NetHost::Sockets
 #endif
     bool Local(U address)
     {
-        if ((address >> 24) == 127 || address == 0) return true;
+        if (Loopback(address)) return true;
+        if (android_restricted) return lan.Contains(address);
+        if (!address) return true;
         std::lock_guard<std::mutex> hold(lock);
         for (U a : own)
             if (a == address) return true;
@@ -795,19 +932,22 @@ class PosixSockets : public NetHost::Sockets
     }
     // Datagrams from the network that arrived without the cable are dropped
     // before anyone sees them.
-    void Drop(int id)
+    bool Drop(int id)
     {
-        if (id < 0 || (size_t)id >= held.size() || held[id].stream) return;
+        if (id < 0 || (size_t)id >= held.size() || held[id].stream) return true;
         const int fd = Fd(id);
         char buffer[65536];
         for (int n = 0; n < 256; ++n)
         {
             sockaddr_in in{};
             socklen_t length = sizeof in;
-            if (::recvfrom(fd, buffer, 1, MSG_PEEK, (sockaddr *)&in, &length) < 0) return;
-            if (Local(ntohl(in.sin_addr.s_addr))) return;
+            if (::recvfrom(fd, buffer, 1, MSG_PEEK, (sockaddr *)&in, &length) < 0) return true;
+            if (Local(ntohl(in.sin_addr.s_addr))) return true;
             ::recv(fd, buffer, sizeof buffer, 0);
         }
+        // Protect a busy guest from an unbounded host receive loop without
+        // allowing the 257th non-LAN packet to slip through.
+        return !android_restricted;
     }
 
     int Keep(int fd)

@@ -112,3 +112,16 @@ The pure Java test classes in android/tests cover ZIP import and touch/key mappi
 - Explicit opt-in before a Windows session, default off. Uses Neo98's native Winsock/host POSIX IPv4 network provider and Android INTERNET permission; no QEMU or root is required. Existing sessions keep their launch-time policy.
 - The network check explicitly runs original NETCHECK.EXE: Winsock startup, a local UDP round trip, public example.com DNS and TCP/HTTP. A local UDP test does not prove remote co-op compatibility. Modern HTTPS and legacy DOS/IPX networking are not promised.
 - Do not use the legacy Internet Explorer for sensitive browsing. No router port or firewall changes; inbound TCP listeners remain local on Android.
+
+## 0.4.14 LAN and connection IP
+- LAN is automatic for a trusted private IPv4 Wi-Fi/hotspot/Ethernet interface, independent of the existing WAN opt-in. The IP button shows the selected IPv4 address and interface; copy the plain address to a peer on the same subnet. Restart the guest after changing Wi-Fi/hotspot.
+- LAN connections remain limited to the selected private subnet when WAN is off; inbound TCP listeners bind only the selected LAN address or loopback, and peers are checked against the selected subnet. No router/firewall or tethering settings are modified. Graphics probes remain isolated.
+- LANCHECK.EXE is an explicitly launched, short-lived test listener (TCP and UDP port 39743). Run tools/test_android_lan_client.py <phone-ip> on another machine in the same LAN; both sockets close after the test. This is not a public server or a Doom compatibility claim.
+
+## 0.4.15 LAN routing and VPN coexistence
+- When Android exposes a matching Wi-Fi/Ethernet Network, bind individual LAN sockets to that network (not the process). WAN traffic continues through the default Android route; VPN settings are not changed. A hotspot that exposes no matching handle uses normal LAN routing; Android/VPN policies may still prevent access.
+- Updated manual LAN diagnostic LANCHK15.EXE reports the UDP sender address/port. Existing LANCHECK.EXE is not overwritten.
+
+## 0.4.16 system network policy fallback
+- If Android rejects binding a previously unmarked socket to the matched local network (for example via VPN policy), retain the normal system route for allowed local destinations only. Never bypass Android's denial; a failed unbind of a LAN-marked socket for WAN remains blocked.
+- LANCHK16 diagnostic requires peer acknowledgement before reporting UDP PASS, rather than considering a successful sendto proof of delivery.

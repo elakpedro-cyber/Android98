@@ -596,7 +596,7 @@ struct Wsock2
     U Membership(U slot, bool join, U group, U local)
     {
         if (join)
-            if (const U error = Widen(slot)) return error;
+            if (const U error = Widen(slot, group)) return error;
         const int r = net.Membership(natives[slot].host, join, group, local);
         return r < 0 ? HostFailure(r) : 0;
     }
@@ -604,10 +604,10 @@ struct Wsock2
     // the listening policy put on 127.0.0.1, moves to the wildcard: it joins
     // a group or talks to an address beyond the loopback. From 127.0.0.1 the
     // host can send nothing there and no answer could come back.
-    U Widen(U slot)
+    U Widen(U slot, U destination = 0)
     {
         auto &n = natives[slot];
-        if (Stream(slot) || !n.bind_port || n.bind_address) return 0;
+        if (Stream(slot) || !n.bind_port || n.bind_address || !net.MayWidenUdp(destination)) return 0;
         U bound = 0, port = 0;
         if (net.Name(n.host, false, bound, port) < 0) return Wsaenetdown;
         if (!bound) return 0;
@@ -1026,7 +1026,7 @@ struct Wsock2
         }
         if (address == 0xffffffffu && !(Get(slot, OOptions) & Broadcast)) return Wsaeacces;
         if ((address >> 24) != 127)
-            if (const U error = Widen(slot)) return error;
+            if (const U error = Widen(slot, address)) return error;
         const int r = net.SendTo(n.host, buffer, total, host_flags, address, port);
         if (r < 0)
         {
