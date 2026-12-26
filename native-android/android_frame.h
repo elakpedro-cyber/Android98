@@ -14,6 +14,7 @@
 namespace AndroidFrame {
 inline std::mutex mutex;
 inline std::vector<std::uint32_t> bgra;
+inline std::vector<jint> argb;
 inline unsigned width=0,height=0,serial=0;
 inline jlong Stamp() {
     return (static_cast<jlong>(serial)<<32) | (static_cast<jlong>(width)<<16) | height;
@@ -46,7 +47,7 @@ inline jlong CopyPixels(JNIEnv *env,jintArray array,jint w,jint h,jlong last) {
     // Android Bitmap.setPixels accepts non-premultiplied ARGB integers.
     // Unlike native pixel locking this also reliably updates HWUI's texture
     // generation when the same mutable Bitmap is displayed repeatedly.
-    std::vector<jint> argb(bgra.size());
+    argb.resize(bgra.size());
     for(size_t i=0;i<bgra.size();++i)
         argb[i]=static_cast<jint>(bgra[i]|0xff000000u);
     env->SetIntArrayRegion(array,0,static_cast<jsize>(argb.size()),argb.data());

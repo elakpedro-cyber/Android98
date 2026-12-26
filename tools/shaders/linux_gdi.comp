@@ -1,0 +1,22 @@
+#version 450
+// Windows GDI ROP3, preserving every bit of the 32-bit pixel.
+layout(local_size_x=16,local_size_y=8) in;
+layout(set=0,binding=0,std430) buffer Words { uint data[]; };
+layout(push_constant) uniform Params {
+ uint width,height,dx,dy,rop,source,oldDst,pattern;
+} p;
+void main() {
+ uvec2 xy=gl_GlobalInvocationID.xy;
+ if(xy.x>=p.width||xy.y>=p.height)return;
+ uint i=xy.y*p.width+xy.x,n=p.width*p.height;
+ uint s=p.source!=0u?data[n+i]:0u;
+ uint d=p.oldDst!=0u?data[i]:0u;
+ uint b=data[2u*n+(((xy.y+p.dy)&7u)*8u+((xy.x+p.dx)&7u))];
+ // Each bit of the truth table selects one minterm of P,S,D.
+ uint r=0u;
+ for(uint k=0u;k<8u;++k) {
+  if((p.rop&(1u<<k))!=0u)
+   r|=((k&4u)!=0u?b:~b)&((k&2u)!=0u?s:~s)&((k&1u)!=0u?d:~d);
+ }
+ data[i]=r;
+}

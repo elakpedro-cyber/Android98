@@ -314,8 +314,8 @@ public final class MainActivity extends Activity {
 
     private void chooseGraphicsProbe() {
         if(busy || desktopExecutable()==null) return;
-        final String[] labels={"DirectDraw (video memory)","Direct3D 5 HAL","Direct3D 6 HAL","Direct3D 7 HAL (DX7+)","Direct3D 8 HAL (DX8+)","Direct3D 9 HAL (DX9+)","OpenGL 1.1 ICD"};
-        final String[] probes={"DDRAWVID.EXE","D3D5HAL.EXE","D3D6HAL.EXE","D3D7HAL.EXE","D3D8HAL.EXE","D3D9HAL.EXE","GL11ICD.EXE"};
+        final String[] labels={"DirectDraw (video memory)","Direct3D 5 HAL","Direct3D 6 HAL","Direct3D 7 HAL (DX7+)","Direct3D 8 HAL (DX8+)","Direct3D 9 HAL (DX9+)","OpenGL 1.1 ICD","GDI acceleration (pattern ROP3)"};
+        final String[] probes={"DDRAWVID.EXE","D3D5HAL.EXE","D3D6HAL.EXE","D3D7HAL.EXE","D3D8HAL.EXE","D3D9HAL.EXE","GL11ICD.EXE","GDIHAL.EXE"};
         new AlertDialog.Builder(this).setTitle("Guest graphics diagnostics").setItems(labels,(dialog,i)->{
             if(i==2)runDirect3DTest();else runGraphicsProbe(probes[i],"probes/"+probes[i]);
         }).setNegativeButton("Cancel",null).show();

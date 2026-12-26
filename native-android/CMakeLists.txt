@@ -87,11 +87,24 @@ if(NEO98_ANDROID_VULKAN)
     else()
         message(STATUS "Android Vulkan fixed function only; build shaderc for programmable Direct3D shaders")
     endif()
-    target_sources(neo98_android PRIVATE $<TARGET_OBJECTS:neo98_android_vulkan>)
+    target_sources(neo98_android PRIVATE $<TARGET_OBJECTS:neo98_android_vulkan> android_gdi_gpu.cpp "${SHADERS}")
+    target_compile_definitions(neo98_android PRIVATE NEO98_VULKAN_SHADERS_HEADER="${SHADERS}")
     target_compile_definitions(neo98_android PRIVATE NEO98_WITH_VULKAN)
     target_link_libraries(neo98_android PRIVATE vulkan jnigraphics ${SHADERC_LINK})
     add_executable(neo98_android_vulkan_tests EXCLUDE_FROM_ALL "${ROOT}/tools/test_vulkan.cpp"
         $<TARGET_OBJECTS:neo98_android_vulkan>)
     target_compile_options(neo98_android_vulkan_tests PRIVATE -UNDEBUG)
     target_link_libraries(neo98_android_vulkan_tests PRIVATE vulkan log dl ${SHADERC_LINK})
+endif()
+
+# GDI and USER hot native paths: vectorize the scanline and pixel loops.
+set_source_files_properties("${ROOT}/src/dibeng.cpp" "${ROOT}/src/gdi.cpp" "${ROOT}/src/user.cpp"
+    "${ROOT}/src/user_draw.cpp" "${ROOT}/src/dib_text.cpp"
+    PROPERTIES COMPILE_OPTIONS "-O3")
+if(NEO98_ANDROID_VULKAN)
+    add_executable(neo98_android_gdi_tests EXCLUDE_FROM_ALL android_gdi_test.cpp android_gdi_gpu.cpp
+        "${ROOT}/src/dibeng.cpp" "${SHADERS}")
+    target_include_directories(neo98_android_gdi_tests PRIVATE "${ROOT}/src")
+    target_compile_definitions(neo98_android_gdi_tests PRIVATE NEO98_RUNTIME_CONTENT NEO98_WITH_VULKAN NEO98_VULKAN_SHADERS_HEADER="${SHADERS}")
+    target_link_libraries(neo98_android_gdi_tests PRIVATE vulkan log)
 endif()

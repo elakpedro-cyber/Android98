@@ -2,6 +2,9 @@
 // Raster operations on device-independent bitmaps.
 #include "dibeng.h"
 #include "rop_truth_table.h"
+#if defined(__ANDROID__) && defined(NEO98_WITH_VULKAN)
+#include "../native-android/android_gdi_gpu.h"
+#endif
 #ifndef NEO98_RUNTIME_CONTENT
 #include "../build/generated/dibeng_vectors.h"
 #endif
@@ -340,6 +343,9 @@ bool BitBlt(Bitmap &dst, int dx, int dy, int w, int h, const Bitmap *src,
     const bool reverse = source && src->bits == dst.bits && src->stride == dst.stride &&
         sx < dx + w && dx < sx + w && sy < dy + h && dy < sy + h &&
         (dy > sy || (dy == sy && dx > sx));
+#if defined(__ANDROID__) && defined(NEO98_WITH_VULKAN)
+    if (!reverse && AndroidGdi::Blit(dst, dx, dy, w, h, source ? src : nullptr, sx, sy, index, brush)) return true;
+#endif
     if (reverse && dst.depth == 1) return false; // GDI must snapshot this source.
     const auto operation = RasterOps[index];
     const bool constant = !(RasterInputs[index] & 3) && !brush.pattern;
