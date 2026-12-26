@@ -27,6 +27,8 @@ final class NativeBridge {
     static native long nativeCopyPixels(int[] pixels,int width,int height,long last);
     static native void nativeResetFrame();
     static native void nativeSetRefreshRate(float hz);
+    static native void nativeSetFastCursorEnabled(boolean enabled);
+    static native long nativeCopyCursor(int[] argb,int[] state,long lastSerial);
     static native int nativeRunInteractive(String driveC, String guestExe, String outputDir,int width,int height,String sharedFolder);
     static native void nativeStop();
     static native void nativePointer(int x, int y, int buttons);
@@ -35,8 +37,3 @@ final class NativeBridge {
     static native void nativeKey(int vk, int character, boolean down);
     static native int nativeRun(String driveC, String guestExe, String outputDir);
 }
-
-
-
-
-

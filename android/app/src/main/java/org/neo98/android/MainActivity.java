@@ -61,7 +61,8 @@ public final class MainActivity extends AppCompatActivity {
     private List<String> executables = Collections.emptyList();
     private TextView status, detail, selection;
     private Button importButton, gameImportButton, chooseButton, launchButton, fullscreenLaunchButton, desktopButton, stopButton, mouseButton, smokeButton, gpuSmokeButton, d3dProbeButton, graphicsProbeButton;
-    private ImageView preview;
+    private GuestCursorView preview;
+    private boolean fastCursor, cursorBridgeFailed;
     private boolean busy, running;
     private Button cpuButton, profileButton;
     private boolean fexAvailable,cpuFex;
@@ -116,6 +117,10 @@ public final class MainActivity extends AppCompatActivity {
                 // The producer's cap controls creation of new frames. Poll
                 // each actual VSync; the native stamp prevents stale copies.
                 showFrameIfNew();
+                if(fastCursor){
+                    try { preview.pollCursor(frameWidth,frameHeight,now); }
+                    catch(RuntimeException | LinkageError e){disableFastCursor();cursorBridgeFailed=true;}
+                }
                 if(time-lastUiStatus>=250000000L){
                     lastUiStatus=time;
                     try {String state=localizedStatus(NativeBridge.nativeStatus());if(state!=null&&!state.isEmpty()&&stopButton.isEnabled()&&!state.contentEquals(detail.getText()))detail.setText(state);}catch(Throwable ignored){}
@@ -493,7 +498,7 @@ public final class MainActivity extends AppCompatActivity {
         diagnosticsSection.addView(graphicsProbeButton);
         TextView about=label(getString(R.string.about),12);
         about.setPadding(0,dp(6),0,dp(8)); diagnosticsSection.addView(about);
-        preview = new ImageView(this); preview.setAdjustViewBounds(true); preview.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        preview = new GuestCursorView(this); preview.setAdjustViewBounds(true); preview.setScaleType(ImageView.ScaleType.FIT_CENTER);
         preview.setBackgroundColor(0xff141414); preview.setVisibility(View.GONE);
         ui.addView(preview,new LinearLayout.LayoutParams(-1,-2));
         preview.setOnTouchListener((view,event)->onGuestPointer(event));
@@ -503,7 +508,7 @@ public final class MainActivity extends AppCompatActivity {
         guestRefresh=label("",12); guestRefresh.setTextColor(muted()); guestRefresh.setPadding(dp(8),dp(4),dp(8),0); controls.addView(guestRefresh);
         LinearLayout row=new LinearLayout(this);
         stopButton=button(getString(R.string.stop_guest),v->{
-            try { NativeBridge.nativeStop(); detail.setText(getString(R.string.stopping_guest)); }
+            try { disableFastCursor(); NativeBridge.nativeStop(); detail.setText(getString(R.string.stopping_guest)); }
             catch (Throwable e) { detail.setText(getString(R.string.stop_failed)+e); }
         });
         mouseButton=button(getString(R.string.desktop_controls),v->chooseInputProfile(true));
@@ -563,7 +568,7 @@ public final class MainActivity extends AppCompatActivity {
         }
     }
     @Override protected void onPause() {
-        releaseInputs(); visible=false; stopRefreshMonitoring(); updateScreenFlag(); super.onPause();
+        releaseInputs(); preview.clearCursor(); visible=false; stopRefreshMonitoring(); updateScreenFlag(); super.onPause();
     }
 
     @Override protected void onDestroy() {
@@ -571,6 +576,7 @@ public final class MainActivity extends AppCompatActivity {
         if (installing) cancelInstall();
         stopRefreshMonitoring();
         releaseInputs();
+        disableFastCursor();
         if (running) { try { NativeBridge.nativeStop(); } catch(Throwable ignored) {} }
         super.onDestroy();
         worker.shutdown();
@@ -1041,6 +1047,24 @@ public final class MainActivity extends AppCompatActivity {
         catch(Throwable e) { detail.setText(getString(R.string.keyboard_unavailable)+e); }
     }
 
+    private void disableFastCursor(){
+        if(fastCursor){
+            fastCursor=false;
+            try { NativeBridge.nativeSetFastCursorEnabled(false); }
+            catch(LinkageError | RuntimeException e){cursorBridgeFailed=true;}
+        }
+        if(preview!=null)preview.clearCursor();
+    }
+
+    private void updateFastCursor(){
+        boolean want=running&&runProfile==InputProfile.CURSOR;
+        if(!want){disableFastCursor();return;}
+        if(cursorBridgeFailed||fastCursor)return;
+        preview.clearCursor();
+        try { NativeBridge.nativeSetFastCursorEnabled(true); fastCursor=true; }
+        catch(LinkageError | RuntimeException e){cursorBridgeFailed=true;preview.clearCursor();}
+    }
+
     private void showFrameIfNew() {
         try {
             long info=NativeBridge.nativeFrameInfo();
@@ -1083,7 +1107,7 @@ public final class MainActivity extends AppCompatActivity {
             .setSingleChoiceItems(labels,current.ordinal(),(dialog,index)->{
                 dialog.dismiss();InputProfile next=profiles[index];saveProfile(exe,next);
                 if(active){
-                    releaseInputs();runProfile=next;mouseButton.setText(getString(R.string.controls_prefix)+profileLabel(next));
+                    releaseInputs();runProfile=next;updateFastCursor();mouseButton.setText(getString(R.string.controls_prefix)+profileLabel(next));
                     if(next.overlay()&&!fullscreenDesktop)enterDesktopFullscreen();
                     else updateGameOverlay();
                 } else refresh();
@@ -1226,6 +1250,7 @@ public final class MainActivity extends AppCompatActivity {
         if(!fullscreenDesktop) return;
         boolean show=controls.getVisibility()!=View.VISIBLE;
         if(show)releaseInputs();
+        preview.setCursorPermitted(!show);
         controls.setVisibility(show?View.VISIBLE:View.GONE);
         if(gameOverlay!=null)gameOverlay.setVisibility(show?View.GONE:View.VISIBLE);
         if(!show) {
@@ -1250,6 +1275,7 @@ public final class MainActivity extends AppCompatActivity {
         preview.setVisibility(View.VISIBLE);
         desktopStage.addView(controls,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
         controls.setVisibility(View.GONE); touchModeButton.setVisibility(View.GONE);
+        preview.setCursorPermitted(true);
         updateGameOverlay();
         setContentView(desktopStage);
         setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
@@ -1259,6 +1285,7 @@ public final class MainActivity extends AppCompatActivity {
     private void leaveDesktopFullscreen() {
         if(!fullscreenDesktop) return;
         releaseInputs();
+        preview.setCursorPermitted(true);
         if(gameOverlay!=null){desktopStage.removeView(gameOverlay);gameOverlay=null;}
         fullscreenDesktop=false;
         desktopStage.removeView(preview); desktopStage.removeView(controls);
@@ -1292,6 +1319,7 @@ public final class MainActivity extends AppCompatActivity {
 
         activeExe=exe;runProfile=profileFor(exe);overlayMouseButtons=0;gesturePointer.cancel();relativeTouch.cancel();
         busy=true; running=true; NativeBridge.nativeResetFrame(); frameStamp=0; liveFrame=null; livePixels=null; frameWidth=frameHeight=0; scrollMode=false; touchModeButton.setText(getString(R.string.touch_mouse)); stopButton.setEnabled(true); refresh(); preview.setVisibility(View.GONE); preview.setImageDrawable(null);
+        preview.setCursorPermitted(true); updateFastCursor();
         final boolean fullscreen=desktop||runProfile.overlay();
         final int[] guestMode=fullscreen?phoneGuestMode():new int[]{800,600};
         if(fullscreen)enterDesktopFullscreen(); startGuestFrames();
@@ -1322,23 +1350,8 @@ public final class MainActivity extends AppCompatActivity {
             final String m=message; final Bitmap b=frame;
             runOnUiThread(()->{
                 detail.setText(m); if (b!=null) { preview.setImageBitmap(b); preview.setVisibility(View.VISIBLE); }
-                releaseInputs(); running=false; busy=false; leaveDesktopFullscreen(); activeExe=null; refresh();
+                releaseInputs(); disableFastCursor(); running=false; busy=false; leaveDesktopFullscreen(); activeExe=null; refresh();
             });
         });
     }
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

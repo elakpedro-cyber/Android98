@@ -8,6 +8,7 @@
 #include "host_gpu.h"
 #include "gpu_backend.h"
 #include "android_frame.h"
+#include "android_cursor.h"
 #include <android/log.h>
 #include <jni.h>
 #include <mutex>
@@ -24,16 +25,77 @@ namespace {
 std::mutex run_mutex, status_mutex, input_mutex;
 std::atomic<bool> interactive_active{false}, stop_requested{false};
 std::atomic<float> requested_refresh_hz{AndroidFrame::default_refresh_hz};
+std::atomic<bool> fast_cursor_enabled{false};
 struct InputEvent { enum Kind {Pointer, Relative, Wheel, Key} kind; int a, b, c; };
 std::deque<InputEvent> input_queue;
+AndroidCursor::Model fast_cursor;
+void ReplayCursorLocked()
+{
+    fast_cursor.BeginReplay();
+    for(const auto &event:input_queue)
+        if(event.kind==InputEvent::Pointer||event.kind==InputEvent::Relative)
+            fast_cursor.Move(event.kind==InputEvent::Relative,event.a,event.b);
+}
+AndroidCursor::Bounds CursorBounds(int width,int height)
+{
+    Gdi::RECT clip{0,0,width,height};
+    if(User::PointerClipActive())User::PointerClip(&clip);
+    return AndroidCursor::Bounds::Make(width,height,clip.left,clip.top,clip.right,clip.bottom);
+}
+// Called only on the guest owner thread, never by JNI input or display.
+void ReconcileCursor(int width,int height)
+{
+    Gdi::POINT at{};User::CursorPosition(&at);
+    const auto bounds=CursorBounds(width,height);
+    std::lock_guard<std::mutex> lock(input_mutex);
+    fast_cursor.Actual({int(at.x),int(at.y)},bounds);
+    ReplayCursorLocked();
+}
+struct CursorPicture {
+    bool separate=false,visible=false;
+    int w=0,h=0,hx=0,hy=0;
+    std::array<unsigned,AndroidCursor::Capacity> pixels{};
+};
+CursorPicture ReadCursor(bool console)
+{
+    CursorPicture picture;
+    if(console||!fast_cursor_enabled.load(std::memory_order_relaxed)||User::PointerTrails()>=2)
+        return picture;
+    picture.separate=true;
+    if(!User::PointerVisible())return picture; // hidden is still separate
+    unsigned id=0,handle=0;
+    if(!X86::Application::HostPointer(id,handle,picture.w,picture.h,picture.hx,picture.hy,
+                                    picture.pixels.data(),AndroidCursor::Capacity) ||
+       picture.w<=0||picture.h<=0||picture.w>AndroidCursor::MaxSide||picture.h>AndroidCursor::MaxSide||
+       picture.hx<0||picture.hy<0||picture.hx>=picture.w||picture.hy>=picture.h) {
+        picture.separate=false;return picture;
+    }
+    // HostPointer converts XOR/inverting pixels to black. Android alpha
+    // overlay cannot reproduce destination-dependent inversion, so keep
+    // those genuine cursors in the original guest compositor instead.
+    auto *owner=static_cast<X86::Application*>(User::PointerOwner());
+    X86::Application::PointerPicture original;
+    if(!owner||!owner->ResolvePointer(handle,original)||!original.image||
+       !original.image->mask||!original.image->color||
+       original.image->width!=unsigned(picture.w)||original.image->height!=unsigned(picture.h)) {
+        picture.separate=false;return picture;
+    }
+    for(int i=0;i<picture.w*picture.h;++i) {
+        if((original.image->mask[i]&0xffffffu)&&(original.image->color[i]&0xffffffu)){
+            picture.separate=false;return picture;
+        }
+    }
+    picture.visible=true;
+    return picture;
+}
 struct InteractiveGuard {
     explicit InteractiveGuard(bool active) {
         std::lock_guard<std::mutex> lock(input_mutex);
-        input_queue.clear(); stop_requested = false; interactive_active = active;
+        input_queue.clear(); fast_cursor.Reset(); stop_requested = false; interactive_active = active;
     }
     ~InteractiveGuard() {
         std::lock_guard<std::mutex> lock(input_mutex);
-        interactive_active = false; input_queue.clear();
+        interactive_active = false; input_queue.clear(); fast_cursor.Reset();
     }
 };
 void Queue(InputEvent event)
@@ -56,11 +118,14 @@ void Queue(InputEvent event)
         input_queue.back().a=std::clamp(input_queue.back().a+event.a,-32760,32760);
     } else if (input_queue.size() < 1024)
         input_queue.push_back(event);
+    if(fast_cursor.active && (event.kind==InputEvent::Pointer||event.kind==InputEvent::Relative))
+        ReplayCursorLocked();
 }
 void DrainInput(X86::Application &app)
 {
     std::deque<InputEvent> pending;
-    { std::lock_guard<std::mutex> lock(input_mutex); pending.swap(input_queue); }
+    { std::lock_guard<std::mutex> lock(input_mutex);
+      pending.swap(input_queue); fast_cursor.BeginDrain(); }
     for (const auto &event : pending)
     {
         if (event.kind == InputEvent::Pointer) {
@@ -80,6 +145,10 @@ void DrainInput(X86::Application &app)
             const bool extended=(key>=0x21&&key<=0x28)||key==0x2d||key==0x2e||key==0xa3||key==0xa5;
             app.RawKey(key,static_cast<unsigned>(event.b),event.c!=0,0,extended);
         }
+    }
+    if(!pending.empty() && fast_cursor_enabled.load(std::memory_order_relaxed)) {
+        int width=0,height=0;User::PixelsSize(width,height);
+        ReconcileCursor(width,height);
     }
 }
 std::string status = "Neo98 Android ARM64 / Unicorn (ready)";
@@ -174,8 +243,8 @@ static int Run(const char *drive_c, const char *guest_exe, const char *output_di
         return 1;
     }
     loaded_root = root;
-    // Android has no separate host mouse cursor. Composite the actual guest
-    // HCURSOR (including hotspot, shape, and guest visibility) into the frame.
+    // Start with the original cursor path until a cursor-free frame and a
+    // valid separate snapshot have actually been published.
     User::ShowPointer(interactive);
     const char *observe=getenv("NEO98_ANDROID_OBSERVE_MS");
     const int observation=observe?std::clamp(atoi(observe),100,30000):30000;
@@ -255,15 +324,26 @@ static int Run(const char *drive_c, const char *guest_exe, const char *output_di
             session.app->SyncSurfaces();
             const auto sync_end=Clock::now();
             sync_time.Add(sync_end-frame_start);
+            const auto *console=session.app->ConsolePixels();
+            const auto cursor=ReadCursor(console!=nullptr);
+            User::ShowPointer(!cursor.separate);
             User::Render();
             const auto render_end=Clock::now();
             render_time.Add(render_end-sync_end);
             int w=0,h=0;
-            const auto *pixels=reinterpret_cast<const unsigned char*>(session.app->ConsolePixels());
+            const auto *pixels=reinterpret_cast<const unsigned char*>(console);
             if(pixels){w=800;h=600;}else { pixels=User::Pixels(); User::PixelsSize(w,h); }
             // Some guests briefly have no materialized surface on startup.
             // The UI retains its last good picture until the next one.
-            AndroidFrame::Publish(pixels,w,h);
+            if(AndroidFrame::Publish(pixels,w,h)) {
+                Gdi::POINT at{};User::CursorPosition(&at);
+                const auto bounds=CursorBounds(w,h);
+                std::lock_guard<std::mutex> cursor_lock(input_mutex);
+                fast_cursor.Actual({int(at.x),int(at.y)},bounds);
+                ReplayCursorLocked();
+                fast_cursor.SetFrame(cursor.separate,cursor.visible,cursor.w,cursor.h,
+                                     cursor.hx,cursor.hy,cursor.pixels.data());
+            }
             const auto frame_end=Clock::now();
             publish_time.Add(frame_end-render_end);
             frame_time.Add(frame_end-frame_start);
@@ -278,7 +358,11 @@ static int Run(const char *drive_c, const char *guest_exe, const char *output_di
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
     }
-    if(interactive) metrics(true);
+    if(interactive) {
+        User::ShowPointer(true); // restore the original cursor for diagnostics
+        {std::lock_guard<std::mutex> cursor_lock(input_mutex);fast_cursor.Reset();}
+        metrics(true);
+    }
     session.Describe();
     if (session.app->Status() == X86::Application::Failed || X86::Application::FailedChildren())
     { SetStatus(std::string("Guest failed: ") + session.app->Error()); return 1; }
@@ -356,6 +440,27 @@ extern "C" JNIEXPORT void JNICALL Java_org_neo98_android_NativeBridge_nativeSetR
     JNIEnv *, jclass, jfloat hz)
 {
     if(AndroidFrame::ValidRefreshRate(hz))requested_refresh_hz.store(hz,std::memory_order_relaxed);
+}
+extern "C" JNIEXPORT void JNICALL Java_org_neo98_android_NativeBridge_nativeSetFastCursorEnabled(
+    JNIEnv *, jclass, jboolean enabled)
+{
+    fast_cursor_enabled.store(enabled!=JNI_FALSE,std::memory_order_relaxed);
+}
+extern "C" JNIEXPORT jlong JNICALL Java_org_neo98_android_NativeBridge_nativeCopyCursor(
+    JNIEnv *env, jclass, jintArray argb, jintArray state, jlong last)
+{
+    if(!argb||!state||env->GetArrayLength(argb)<AndroidCursor::Capacity||env->GetArrayLength(state)<10)return 0;
+    std::lock_guard<std::mutex> lock(input_mutex);
+    const auto values=fast_cursor.State();
+    env->SetIntArrayRegion(state,0,10,values.data());
+    if(env->ExceptionCheck()||!fast_cursor.initialized)return 0;
+    if(last!=static_cast<jlong>(fast_cursor.serial)&&fast_cursor.width&&fast_cursor.height){
+        static_assert(sizeof(jint)==sizeof(std::uint32_t));
+        env->SetIntArrayRegion(argb,0,fast_cursor.width*fast_cursor.height,
+                               reinterpret_cast<const jint*>(fast_cursor.pixels.data()));
+        if(env->ExceptionCheck())return 0;
+    }
+    return static_cast<jlong>(fast_cursor.serial);
 }
 extern "C" JNIEXPORT void JNICALL Java_org_neo98_android_NativeBridge_nativeStop(JNIEnv *, jobject)
 {

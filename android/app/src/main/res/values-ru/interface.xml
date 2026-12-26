@@ -13,7 +13,7 @@
     <string name="windows_setup_import" formatted="false">"Установка / импорт Windows"</string>
     <string name="hide_diagnostics" formatted="false">"Скрыть диагностику"</string>
     <string name="advanced_diagnostics" formatted="false">"Дополнительно / диагностика"</string>
-    <string name="version_subtitle" formatted="false">"Android ARM64 / 0.4.6 бета"</string>
+    <string name="version_subtitle" formatted="false">"Android ARM64 / 0.4.7 бета"</string>
     <string name="appearance_prefix" formatted="false">"Тема: "</string>
     <string name="start_windows" formatted="false">"Запустить Windows 98"</string>
     <string name="intro" formatted="false">"Запускайте программы Windows 98 SE на ARM64. Для установки используйте свой ISO и ключ продукта или импортируйте готовый диск."</string>

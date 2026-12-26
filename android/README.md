@@ -81,3 +81,7 @@ The pure Java test classes in android/tests cover ZIP import and touch/key mappi
 - Directory population uses transient folded name/alias and free-slot indices; host directory reconciliation also indexes names. Stable node IDs, entry order, tombstones, pins and read-only D: semantics are preserved.
 - FEX tracks translated guest pages per 1 MiB region, skipping empty groups during full address-space code invalidation instead of scanning all million guest pages. Self-modifying code, mapping and protection regression tests passed on a physical ARM64 phone.
 - Physical-device synthetic cold directory enumeration (median of 3): 1,000 entries 111.0 to 40.7 ms; 2,000 entries 307.8 to 124.5 ms. These are storage enumeration timings, not guaranteed end-to-end Explorer speed.
+
+## 0.4.7 independent cursor presentation
+- Cursor profile draws the actual Windows pointer shape and hotspot as an Android-side overlay, independently of guest frame production. Input positions update promptly while the guest processes queued messages; real guest position and visibility are reconciled on the native thread. Other profiles and unsupported cursor modes retain guest compositing.
+- This improves pointer responsiveness when Explorer is busy, not the execution speed of the underlying guest application.
