@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #pragma once
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 
 namespace AndroidFrame {
@@ -13,10 +14,30 @@ inline std::uint64_t Nanoseconds(Clock::duration d) {
 // A stable monotonic target, independent of the time spent composing a frame.
 // If a guest quantum, GPU fence or readback overruns a slot, discard it rather
 // than producing a burst of old frames. No sleeping/throttling of runnable CPU.
+inline constexpr float default_refresh_hz=60.f;
+inline bool ValidRefreshRate(float hz) {
+    return std::isfinite(hz) && hz>=30.f && hz<=165.f;
+}
+
 class Pacer {
 public:
-    static constexpr Ns interval{16666667}; // 60 Hz (rounded to nearest ns)
-    explicit Pacer(Clock::time_point start) : next(start) {}
+    explicit Pacer(Clock::time_point start,float hz=default_refresh_hz) : next(start) {
+        if(ValidRefreshRate(hz)) rate=hz;
+        interval=Period(rate);
+    }
+    static Ns Period(float hz) {
+        return Ns{static_cast<Ns::rep>(std::llround(1.e9/double(hz)))};
+    }
+    float Rate() const {return rate;}
+    // Switch epochs, not periods of a pending old epoch. Wait one new period
+    // before the next composition, so a rate change cannot create a burst.
+    bool SetRate(float hz,Clock::time_point now) {
+        if(!ValidRefreshRate(hz) || hz==rate)return false;
+        rate=hz;
+        interval=Period(rate);
+        next=now+interval;
+        return true;
+    }
     bool Due(Clock::time_point now) const { return now >= next; }
     Clock::duration Lateness(Clock::time_point now) const { return now - next; }
     std::uint64_t Complete(Clock::time_point now) {
@@ -28,6 +49,8 @@ public:
     }
 private:
     Clock::time_point next;
+    float rate=default_refresh_hz;
+    Ns interval{};
 };
 struct Timing {
     std::uint64_t total=0, max=0, count=0;

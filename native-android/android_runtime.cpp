@@ -23,6 +23,7 @@
 namespace {
 std::mutex run_mutex, status_mutex, input_mutex;
 std::atomic<bool> interactive_active{false}, stop_requested{false};
+std::atomic<float> requested_refresh_hz{AndroidFrame::default_refresh_hz};
 struct InputEvent { enum Kind {Pointer, Relative, Wheel, Key} kind; int a, b, c; };
 std::deque<InputEvent> input_queue;
 struct InteractiveGuard {
@@ -179,9 +180,9 @@ static int Run(const char *drive_c, const char *guest_exe, const char *output_di
     bool shell_ready=false;
     using AndroidFrame::Clock;
     const auto frames_start=Clock::now();
-    AndroidFrame::Pacer pacer(frames_start);
+    AndroidFrame::Pacer pacer(frames_start,requested_refresh_hz.load(std::memory_order_relaxed));
     AndroidFrame::Timing pump_time, sync_time, render_time, publish_time, frame_time, late_time;
-    std::uint64_t missed_slots=0;
+    std::uint64_t missed_slots=0, rate_changes=0;
     auto report_at=frames_start+std::chrono::seconds(5), last_report=frames_start;
     std::uint64_t prev_frames=0, prev_changed=0, prev_copies=0;
     auto metrics = [&](bool final) {
@@ -195,7 +196,7 @@ static int Run(const char *drive_c, const char *guest_exe, const char *output_di
         // 60 compositions/sec but zero changed pictures/sec.
         std::ostringstream out;
         out<<std::fixed<<std::setprecision(3)
-           <<"{\"target_hz\":60,\"elapsed_s\":"<<seconds
+           <<"{\"target_hz\":"<<pacer.Rate()<<",\"rate_changes\":"<<rate_changes<<",\"elapsed_s\":"<<seconds
            <<",\"compositions\":"<<frame_time.count
            <<",\"valid_frames\":"<<c.valid<<",\"changed_frames\":"<<c.changed
            <<",\"jni_copies\":"<<c.copies<<",\"jni_bytes\":"<<c.copied_bytes
@@ -244,6 +245,8 @@ static int Run(const char *drive_c, const char *guest_exe, const char *output_di
             fprintf(stderr,"NEO98 CPU %s shell tray and Progman created in %lld ms\n",cpu_name.c_str(),(long long)ms);
         }
         const auto frame_start=Clock::now();
+        if(interactive && pacer.SetRate(requested_refresh_hz.load(std::memory_order_relaxed),frame_start))
+            ++rate_changes;
         if (interactive && pacer.Due(frame_start)) {
             late_time.Add(pacer.Lateness(frame_start));
             session.app->SyncSurfaces();
@@ -345,6 +348,11 @@ extern "C" JNIEXPORT jint JNICALL Java_org_neo98_android_NativeBridge_nativeRunI
     JavaString a(env, drive), b(env, exe), c(env, output);
     JavaString d(env, shared);
     return Run(a.text, b.text, c.text, true, desktop_width, desktop_height, d.text);
+}
+extern "C" JNIEXPORT void JNICALL Java_org_neo98_android_NativeBridge_nativeSetRefreshRate(
+    JNIEnv *, jclass, jfloat hz)
+{
+    if(AndroidFrame::ValidRefreshRate(hz))requested_refresh_hz.store(hz,std::memory_order_relaxed);
 }
 extern "C" JNIEXPORT void JNICALL Java_org_neo98_android_NativeBridge_nativeStop(JNIEnv *, jobject)
 {

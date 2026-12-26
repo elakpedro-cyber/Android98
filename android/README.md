@@ -69,3 +69,7 @@ The pure Java test classes in android/tests cover ZIP import and touch/key mappi
 
 ## 0.4.3 guest cursor
 - Enable native Windows cursor compositing for interactive Android sessions. Uses the original guest shape and hotspot and honors SetCursor/ShowCursor, instead of drawing a separate Android cursor. Headless screenshots remain cursor-free.
+
+## 0.4.4 adaptive display cadence
+- Automatic frame pacing up to 165 Hz. The device's active display refresh and sustained Android VSync callback cadence govern the target, rather than the list of supported modes. No forced display mode or external app setting changes.
+- Native composition and the Android preview adapt while running; the Back controls show reported, observed and effective frequencies. The measured target is a scheduling limit, not a guarantee of application or GPU FPS.

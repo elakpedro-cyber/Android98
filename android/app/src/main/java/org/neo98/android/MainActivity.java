@@ -19,6 +19,7 @@ import com.google.android.material.textview.MaterialTextView;
 import com.google.android.material.appbar.MaterialToolbar;
 import android.content.*;
 import android.graphics.*;
+import android.hardware.display.DisplayManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.*;
@@ -88,30 +89,95 @@ public final class MainActivity extends AppCompatActivity {
     private final RelativeTouch relativeTouch=new RelativeTouch((dx,dy)->sendRelative(dx,dy,overlayMouseButtons));
     private long frameStamp=0; private Bitmap liveFrame; private int[] livePixels;
     private final android.os.Handler frameHandler=new android.os.Handler(android.os.Looper.getMainLooper());
-    private static final long FRAME_NS=16666667L;
-    private long nextUiFrame=0,lastUiStatus=0;
+    private final RefreshRateDetector refreshDetector=new RefreshRateDetector();
+    private DisplayManager displayManager;
+    private boolean displayListening;
+    private int displayId=-1;
+    private TextView homeRefresh, guestRefresh;
+    private float lastReported=-1,lastObserved=-1,lastEffective=-1,lastNativeRefresh=-1;
+    private boolean refreshBridgeFailed;
+    private long lastDisplayQuery=0,lastUiStatus=0;
+    private final DisplayManager.DisplayListener displayListener=new DisplayManager.DisplayListener(){
+        public void onDisplayAdded(int id){if(visible)updateDisplayRate();}
+        public void onDisplayRemoved(int id){if(visible)updateDisplayRate();}
+        public void onDisplayChanged(int id){if(visible&&(id==displayId||displayId<0))updateDisplayRate();}
+    };
     private final Choreographer.FrameCallback pollFrame=new Choreographer.FrameCallback(){
         @Override public void doFrame(long time){
-            if(!running||!visible)return;
-            if(nextUiFrame==0||time+750000>=nextUiFrame){
-                if(nextUiFrame==0)nextUiFrame=time;
-                long missed=Math.max(0,time-nextUiFrame)/FRAME_NS;
-                nextUiFrame+=(missed+1)*FRAME_NS;
-                showFrameIfNew();
+            if(!visible)return;
+            long now=System.nanoTime();
+            if(lastDisplayQuery==0||now-lastDisplayQuery>=500000000L){
+                lastDisplayQuery=now;
+                updateDisplayRate();
             }
-            if(time-lastUiStatus>=250000000L){
-                lastUiStatus=time;
-                try {String state=localizedStatus(NativeBridge.nativeStatus());if(state!=null&&!state.isEmpty()&&stopButton.isEnabled()&&!state.contentEquals(detail.getText()))detail.setText(state);}catch(Throwable ignored){}
+            refreshDetector.frame(time,now);
+            publishRefresh();
+            if(running){
+                // The producer's cap controls creation of new frames. Poll
+                // each actual VSync; the native stamp prevents stale copies.
+                showFrameIfNew();
+                if(time-lastUiStatus>=250000000L){
+                    lastUiStatus=time;
+                    try {String state=localizedStatus(NativeBridge.nativeStatus());if(state!=null&&!state.isEmpty()&&stopButton.isEnabled()&&!state.contentEquals(detail.getText()))detail.setText(state);}catch(Throwable ignored){}
+                }
             }
             Choreographer.getInstance().postFrameCallback(this);
         }
     };
     private void startGuestFrames(){
         Choreographer.getInstance().removeFrameCallback(pollFrame);
-        nextUiFrame=lastUiStatus=0;
-        if(running&&visible)Choreographer.getInstance().postFrameCallback(pollFrame);
+        lastUiStatus=lastDisplayQuery=0;
+        if(visible)Choreographer.getInstance().postFrameCallback(pollFrame);
     }
     private void stopGuestFrames(){Choreographer.getInstance().removeFrameCallback(pollFrame);}
+    private void startRefreshMonitoring(){
+        displayManager=(DisplayManager)getSystemService(DISPLAY_SERVICE);
+        if(displayManager!=null&&!displayListening){
+            displayManager.registerDisplayListener(displayListener,frameHandler); displayListening=true;
+        }
+        refreshDetector.reset();
+        updateDisplayRate();
+        startGuestFrames();
+    }
+    private void stopRefreshMonitoring(){
+        stopGuestFrames();
+        if(displayManager!=null&&displayListening){
+            displayManager.unregisterDisplayListener(displayListener); displayListening=false;
+        }
+        refreshDetector.reset(); publishRefresh();
+    }
+    private void updateDisplayRate(){
+        float hz=0;int id=-1;
+        try {
+            Display d=android.os.Build.VERSION.SDK_INT>=30?getDisplay():getWindowManager().getDefaultDisplay();
+            if(d==null)d=getWindowManager().getDefaultDisplay();
+            if(d!=null){id=d.getDisplayId();hz=d.getRefreshRate();}
+        } catch(RuntimeException ignored){}
+        if(displayId!=-1&&id!=displayId)refreshDetector.reset();
+        displayId=id;
+        refreshDetector.setReported(hz);
+        publishRefresh();
+    }
+    private String refreshHz(float hz,boolean measuring){
+        if(hz<=0)return getString(measuring?R.string.refresh_measuring:R.string.refresh_unavailable);
+        java.util.Locale locale=getResources().getConfiguration().getLocales().get(0);
+        String value=Math.abs(hz-Math.round(hz))<0.05f?
+            String.format(locale,"%d",Math.round(hz)):String.format(locale,"%.1f",hz);
+        return getString(R.string.refresh_hz,value);
+    }
+    private void publishRefresh(){
+        float reported=refreshDetector.reported(),observed=refreshDetector.observed(),effective=refreshDetector.effective();
+        if(!refreshBridgeFailed&&NativeBridge.available()&&Math.abs(lastNativeRefresh-effective)>0.05f){
+            try { NativeBridge.nativeSetRefreshRate(effective);lastNativeRefresh=effective; }
+            catch(LinkageError e){refreshBridgeFailed=true;android.util.Log.w("Neo98Refresh","native refresh setter unavailable");}
+        }
+        if(Math.abs(lastReported-reported)<0.05f&&Math.abs(lastObserved-observed)<0.05f&&Math.abs(lastEffective-effective)<0.05f)return;
+        lastReported=reported;lastObserved=observed;lastEffective=effective;
+        String summary=getString(R.string.refresh_summary,refreshHz(reported,false),refreshHz(observed,true),refreshHz(effective,false));
+        if(homeRefresh!=null)homeRefresh.setText(summary);
+        if(guestRefresh!=null)guestRefresh.setText(summary);
+        android.util.Log.i("Neo98Refresh",String.format(java.util.Locale.ROOT,"display=%d reported=%.2f observed=%.2f effective=%.2f",displayId,reported,observed,effective));
+    }
 
     int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
     private int role(int attr) {
@@ -367,6 +433,7 @@ public final class MainActivity extends AppCompatActivity {
         TextView intro = label(getString(R.string.intro), 15);
         intro.setPadding(0,dp(12),0,dp(16)); runtime.addView(intro);
         status = label(getString(R.string.checking_runtime),14); runtime.addView(status);
+        homeRefresh=label("",12); homeRefresh.setTextColor(muted()); runtime.addView(homeRefresh);
         detail = label("",13); detail.setTextIsSelectable(true); detail.setPadding(0,dp(8),0,dp(14)); runtime.addView(detail);
         setupToggle=button(getString(R.string.windows_setup_import),v->{setupExpanded=!setupExpanded;updateSections();});
         ui.addView(setupToggle);
@@ -433,6 +500,7 @@ public final class MainActivity extends AppCompatActivity {
         preview.setOnGenericMotionListener((view,event)->onPhysicalMouse(event));
         controls=new LinearLayout(this); controls.setOrientation(LinearLayout.VERTICAL); controls.setVisibility(View.GONE);
         root.addView(controls,new LinearLayout.LayoutParams(-1,-2)); controls.setBackgroundColor(role(com.google.android.material.R.attr.colorSurfaceContainer)); controls.setPadding(dp(8),0,dp(8),dp(4));
+        guestRefresh=label("",12); guestRefresh.setTextColor(muted()); guestRefresh.setPadding(dp(8),dp(4),dp(8),0); controls.addView(guestRefresh);
         LinearLayout row=new LinearLayout(this);
         stopButton=button(getString(R.string.stop_guest),v->{
             try { NativeBridge.nativeStop(); detail.setText(getString(R.string.stopping_guest)); }
@@ -480,7 +548,7 @@ public final class MainActivity extends AppCompatActivity {
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
     @Override protected void onResume() {
-        super.onResume(); visible=true; updateScreenFlag(); if(fullscreenDesktop) immersive(true); else applySystemBarAppearance(); if(running)startGuestFrames();
+        super.onResume(); visible=true; updateScreenFlag(); if(fullscreenDesktop) immersive(true); else applySystemBarAppearance(); startRefreshMonitoring();
     }
     @Override protected void onSaveInstanceState(Bundle out){
         super.onSaveInstanceState(out);
@@ -495,13 +563,13 @@ public final class MainActivity extends AppCompatActivity {
         }
     }
     @Override protected void onPause() {
-        releaseInputs(); visible=false; stopGuestFrames(); updateScreenFlag(); super.onPause();
+        releaseInputs(); visible=false; stopRefreshMonitoring(); updateScreenFlag(); super.onPause();
     }
 
     @Override protected void onDestroy() {
         frameHandler.removeCallbacks(pollInstall);
         if (installing) cancelInstall();
-        stopGuestFrames();
+        stopRefreshMonitoring();
         releaseInputs();
         if (running) { try { NativeBridge.nativeStop(); } catch(Throwable ignored) {} }
         super.onDestroy();
@@ -1254,7 +1322,7 @@ public final class MainActivity extends AppCompatActivity {
             final String m=message; final Bitmap b=frame;
             runOnUiThread(()->{
                 detail.setText(m); if (b!=null) { preview.setImageBitmap(b); preview.setVisibility(View.VISIBLE); }
-                releaseInputs(); running=false; stopGuestFrames(); busy=false; leaveDesktopFullscreen(); activeExe=null; refresh();
+                releaseInputs(); running=false; busy=false; leaveDesktopFullscreen(); activeExe=null; refresh();
             });
         });
     }
