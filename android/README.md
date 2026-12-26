@@ -100,3 +100,7 @@ The pure Java test classes in android/tests cover ZIP import and touch/key mappi
 - Optional translucent non-interactive performance OSD, toggled in guest controls and persisted. The overlay samples about every 750 ms only while active.
 - Guest visual FPS counts changed sampled pictures, not every game Present. Compositor FPS includes repeated pictures and the interval is the rolling mean between valid compositor publications. Android view draws, successful new-frame transfers, measured callbacks and active display Hz are separate metrics.
 - CPU measures process CPU time per wall time (100% = one core); GPU reports a validated device-wide KGSL driver busy sample when readable and otherwise N/A. No root, driver or SELinux changes.
+
+## 0.4.11 custom game-control editor
+- Editable per-executable overlay layouts containing key/mouse buttons and digital four-direction sticks. Positions and sizes are relative to the guest surface; opacity, key assignments and labels are customizable.
+- Editor is separate from runtime input; only saved changes affect the active profile. Runtime pads support simultaneous presses and release held inputs when editing, hiding, cancelling or stopping.

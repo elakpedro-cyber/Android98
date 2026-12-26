@@ -13,7 +13,7 @@
     <string name="windows_setup_import" formatted="false">"Windows setup / import"</string>
     <string name="hide_diagnostics" formatted="false">"Hide diagnostics"</string>
     <string name="advanced_diagnostics" formatted="false">"Advanced / diagnostics"</string>
-    <string name="version_subtitle" formatted="false">"Android ARM64 / 0.4.10 beta"</string>
+    <string name="version_subtitle" formatted="false">"Android ARM64 / 0.4.11 beta"</string>
     <string name="appearance_prefix" formatted="false">"Appearance: "</string>
     <string name="start_windows" formatted="false">"Start Windows 98"</string>
     <string name="intro" formatted="false">"Run Windows 98 SE apps on ARM64. Install with your own ISO and product key, or import a prepared drive."</string>
@@ -216,4 +216,27 @@
     <string name="performance_android">Android draws/s: %1$s | copies/s: %2$s</string>
     <string name="performance_hz">VSync callbacks/s: %1$s | display: %2$s Hz</string>
     <string name="performance_cpu_gpu">CPU process: %1$s (100%%=1 core) | GPU device: %2$s</string>
+    <string name="profile_custom">Custom controls</string>
+    <string name="editor_open">Edit controls</string>
+    <string name="editor_add_button">+ Button</string>
+    <string name="editor_add_stick">+ Stick</string>
+    <string name="editor_properties">Properties</string>
+    <string name="editor_delete">Delete</string>
+    <string name="editor_reset">Reset</string>
+    <string name="editor_save">Save</string>
+    <string name="editor_apply">Apply</string>
+    <string name="editor_toggle_tools">Show or hide editor tools</string>
+    <string name="editor_hint">Tap a control to select it, drag to move. ≡ hides tools.</string>
+    <string name="editor_selected">Selected: %1$s   |   drag to move</string>
+    <string name="editor_discard">Discard changes</string>
+    <string name="editor_discard_message">Leave the editor without saving this layout?</string>
+    <string name="editor_keyboard_key">Keyboard key</string>
+    <string name="editor_mouse_button">Mouse button</string>
+    <string name="editor_mmb">MMB</string>
+    <string name="editor_empty">Empty layout</string>
+    <string name="editor_limit">Up to 32 controls per game.</string>
+    <string name="editor_label">Button label</string>
+    <string name="editor_size">Size (short screen side)</string>
+    <string name="editor_opacity">Background opacity</string>
+    <string name="editor_invalid">Use a non-empty label and valid distinct stick directions.</string>
 </resources>

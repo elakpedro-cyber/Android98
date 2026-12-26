@@ -64,7 +64,7 @@ public final class MainActivity extends AppCompatActivity {
     private GuestCursorView preview;
     private boolean fastCursor, cursorBridgeFailed;
     private boolean busy, running;
-    private Button cpuButton, profileButton;
+    private Button cpuButton, profileButton,editLayoutButton;
     private boolean fexAvailable,cpuFex;
     private GuestKeyboardView guestKeyboard;
     private FrameLayout homeStage,guestSurface;
@@ -88,6 +88,11 @@ public final class MainActivity extends AppCompatActivity {
     private InputProfile runProfile=InputProfile.DESKTOP;
     private String activeExe;
     private GameControlOverlay gameOverlay;
+    private GameControlEditorView controlEditor;
+    private FrameLayout launcherEditorStage;
+    private String editorExe;
+    private boolean editorRunning,editorReturnWindowed,editorPreviousMenu;
+    private int editorOrientation;
     private final GesturePointer gesturePointer=new GesturePointer(new GesturePointer.Sink(){
         public void pointer(int x,int y,int buttons){if(running)try{NativeBridge.nativePointer(x,y,buttons);}catch(Throwable ignored){}}
         public void relative(int dx,int dy,int buttons){sendRelative(dx,dy,buttons);}
@@ -264,6 +269,7 @@ public final class MainActivity extends AppCompatActivity {
             case CURSOR: return getString(R.string.profile_cursor);
             case WASD: return getString(R.string.profile_wasd);
             case ARROWS: return getString(R.string.profile_arrows);
+            case CUSTOM: return getString(R.string.profile_custom);
             default: throw new AssertionError(profile);
         }
     }
@@ -387,7 +393,8 @@ public final class MainActivity extends AppCompatActivity {
         super.onCreate(state);
         guestBack=new OnBackPressedCallback(false){
             @Override public void handleOnBackPressed(){
-                if(guestKeyboardVisible())closeGuestKeyboard();
+                if(controlEditor!=null)controlEditor.requestCancel();
+                else if(guestKeyboardVisible())closeGuestKeyboard();
                 else if(fullscreenDesktop && running)toggleDesktopControls();
                 else if(busy)Toast.makeText(MainActivity.this,getString(R.string.wait_operation),Toast.LENGTH_SHORT).show();
             }
@@ -493,6 +500,8 @@ public final class MainActivity extends AppCompatActivity {
         selection = label("",14); selection.setPadding(0,dp(6),0,dp(12)); gameSection.addView(selection);
         profileButton=button(getString(R.string.select_profile),v->chooseInputProfile(false));
         gameSection.addView(profileButton);
+        editLayoutButton=button(getString(R.string.editor_open),v->openControlEditor(false));
+        gameSection.addView(editLayoutButton);
         launchButton = button(getString(R.string.run_exe),v -> launch()); primary(launchButton); gameSection.addView(launchButton);
         fullscreenLaunchButton=button(getString(R.string.run_fullscreen),v->launchExecutable(selected,true));
         gameSection.addView(fullscreenLaunchButton);
@@ -565,6 +574,8 @@ public final class MainActivity extends AppCompatActivity {
         LinearLayout keyboardRow=new LinearLayout(this);
         keyboardRow.addView(keyboardButton,new LinearLayout.LayoutParams(0,-2,1));
         keyboardRow.addView(performanceButton,new LinearLayout.LayoutParams(0,-2,1));
+        Button layoutEditorButton=button(getString(R.string.editor_open),v->openControlEditor(true));
+        keyboardRow.addView(layoutEditorButton,new LinearLayout.LayoutParams(0,-2,1));
         controls.addView(keyboardRow);
         guestKeyboard=new GuestKeyboardView(this,this::sendGuestKey,this::closeGuestKeyboard);
         guestKeyboard.setVisibility(View.GONE);
@@ -589,7 +600,7 @@ public final class MainActivity extends AppCompatActivity {
     @Override public void onConfigurationChanged(Configuration config){
         super.onConfigurationChanged(config);
         if(appearanceMode==AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM && isNight()!=initialNight){
-            if(busy)pendingThemeUpdate=true; else recreate();
+            if(busy||controlEditor!=null)pendingThemeUpdate=true; else recreate();
         }
     }
     @Override protected void onPause() {
@@ -669,9 +680,9 @@ public final class MainActivity extends AppCompatActivity {
         updateScreenFlag();
         updateSections();
         appearanceButton.setEnabled(!busy);
-        if(guestBack!=null)guestBack.setEnabled(busy);
+        if(guestBack!=null)guestBack.setEnabled(busy||controlEditor!=null);
         languageButton.setEnabled(!busy);
-        if(pendingThemeUpdate&&!busy){pendingThemeUpdate=false; frameHandler.post(this::recreate);}
+        if(pendingThemeUpdate&&!busy&&controlEditor==null){pendingThemeUpdate=false; frameHandler.post(this::recreate);}
         if(cpuButton!=null)cpuButton.setEnabled(!busy && fexAvailable);
         boolean shared=sharedAvailable();
         sharedButton.setEnabled(!busy);
@@ -693,6 +704,7 @@ public final class MainActivity extends AppCompatActivity {
         desktopButton.setEnabled(!busy && NativeBridge.available() && desktopExecutable()!=null);
         boolean valid = selected != null && executables.contains(selected);
         profileButton.setEnabled(!busy && valid);
+        editLayoutButton.setEnabled(!busy && valid);
         profileButton.setText(valid?getString(R.string.input_profile_prefix)+profileLabel(profileFor(selected)):getString(R.string.select_profile));
         mouseButton.setText(getString(R.string.controls_prefix)+profileLabel(runProfile));
         launchButton.setEnabled(!busy && valid && NativeBridge.available()); fullscreenLaunchButton.setEnabled(!busy && valid && NativeBridge.available());
@@ -755,7 +767,7 @@ public final class MainActivity extends AppCompatActivity {
         final String[] labels={getString(R.string.directdraw_memory),"Direct3D 5 HAL","Direct3D 6 HAL","Direct3D 7 HAL (DX7+)","Direct3D 8 HAL (DX8+)","Direct3D 9 HAL (DX9+)","OpenGL 1.1 ICD",getString(R.string.gdi_test),getString(R.string.game_controls_test)};
         final String[] probes={"DDRAWVID.EXE","D3D5HAL.EXE","D3D6HAL.EXE","D3D7HAL.EXE","D3D8HAL.EXE","D3D9HAL.EXE","GL11ICD.EXE","GDIHAL.EXE","INPUTPAD.EXE"};
         new MaterialAlertDialogBuilder(this).setTitle(getString(R.string.graphics_diagnostics)).setItems(labels,(dialog,i)->{
-            if(i==2)runDirect3DTest();else {if("INPUTPAD.EXE".equals(probes[i]))saveProfile("NEO98GPU/INPUTPAD.EXE",InputProfile.WASD);runGraphicsProbe(probes[i],"probes/"+probes[i]);}
+            if(i==2)runDirect3DTest();else {if("INPUTPAD.EXE".equals(probes[i])&&!getPreferences(MODE_PRIVATE).contains(profilePreference("NEO98GPU/INPUTPAD.EXE")))saveProfile("NEO98GPU/INPUTPAD.EXE",InputProfile.WASD);runGraphicsProbe(probes[i],"probes/"+probes[i]);}
         }).setNegativeButton(getString(R.string.cancel),null).show();
     }
     private void runDirect3DTest() { runGraphicsProbe("D3D6HAL.EXE","D3D6HAL.EXE"); }
@@ -1163,13 +1175,98 @@ public final class MainActivity extends AppCompatActivity {
     private static boolean isExplorer(String exe){
         return exe!=null && "WINDOWS/EXPLORER.EXE".equalsIgnoreCase(exe);
     }
+    private String profilePreference(String exe){return "input_profile:"+exe.toLowerCase(Locale.ROOT);}
+    private String layoutPreference(String exe){return "custom_layout:"+exe.toLowerCase(Locale.ROOT);}
+    private ControlLayout savedLayout(String exe){
+        return exe==null?null:ControlLayout.parse(getPreferences(MODE_PRIVATE).getString(layoutPreference(exe),null));
+    }
+    private ControlLayout layoutFor(String exe,InputProfile profile){
+        if(profile==InputProfile.CUSTOM){
+            ControlLayout saved=savedLayout(exe);
+            if(saved!=null)return saved;
+        }
+        return ControlLayout.defaults(profile);
+    }
+    private void openControlEditor(boolean active){
+        if(controlEditor!=null||active&&!running||!active&&(busy||selected==null||!executables.contains(selected)))return;
+        String exe=active?activeExe:selected;
+        if(exe==null)return;
+        InputProfile profile=active?runProfile:profileFor(exe);
+        ControlLayout initial=savedLayout(exe);
+        if(initial==null)initial=ControlLayout.defaults(profile==InputProfile.ARROWS?InputProfile.ARROWS:InputProfile.WASD);
+        editorExe=exe;editorRunning=active;
+        editorReturnWindowed=active&&!fullscreenDesktop;
+        editorPreviousMenu=active&&controls.getVisibility()==View.VISIBLE;
+        FrameLayout stage;
+        if(active){
+            closeGuestKeyboard();releaseInputs();
+            if(!fullscreenDesktop)enterDesktopFullscreen();
+            controls.setVisibility(View.GONE);
+            if(gameOverlay!=null)gameOverlay.setVisibility(View.GONE);
+            preview.setCursorPermitted(false);
+            stage=desktopStage;
+        }else{
+            editorOrientation=getRequestedOrientation();
+            launcherEditorStage=new FrameLayout(this);
+            launcherEditorStage.setBackgroundColor(Color.rgb(34,40,48));
+            stage=launcherEditorStage;
+        }
+        controlEditor=new GameControlEditorView(this,initial,new GameControlEditorView.Listener(){
+            public void save(ControlLayout layout){closeControlEditor(layout);}
+            public void cancel(){closeControlEditor(null);}
+        });
+        stage.addView(controlEditor,new FrameLayout.LayoutParams(-1,-1));
+        if(!active){
+            setContentView(stage);
+            setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+        }
+        immersive(true);
+        controlEditor.requestApplyInsets();
+        guestBack.setEnabled(true);
+    }
+    private void abandonControlEditor(){
+        if(controlEditor!=null&&controlEditor.getParent()!=null)
+            ((ViewGroup)controlEditor.getParent()).removeView(controlEditor);
+        controlEditor=null;editorExe=null;launcherEditorStage=null;
+    }
+    private void closeControlEditor(ControlLayout save){
+        if(controlEditor==null)return;
+        String exe=editorExe;
+        boolean active=editorRunning,restoreWindowed=editorReturnWindowed,restoreMenu=editorPreviousMenu;
+        abandonControlEditor();
+        if(save!=null&&exe!=null){
+            getPreferences(MODE_PRIVATE).edit()
+                .putString(layoutPreference(exe),save.serialize())
+                .putString(profilePreference(exe),InputProfile.CUSTOM.name()).apply();
+        }
+        if(active&&running&&exe!=null&&exe.equals(activeExe)){
+            if(save!=null){
+                runProfile=InputProfile.CUSTOM;
+                updateFastCursor();
+                controls.setVisibility(View.GONE);
+                preview.setCursorPermitted(true);
+                updateGameOverlay();
+            }else if(restoreWindowed){
+                leaveDesktopFullscreen(true);
+            }else{
+                controls.setVisibility(restoreMenu?View.VISIBLE:View.GONE);
+                preview.setCursorPermitted(!restoreMenu);
+                updateGameOverlay();
+            }
+        }else if(!active){
+            setContentView(homeStage);immersive(false);
+            setRequestedOrientation(editorOrientation);
+        }
+        refresh();
+    }
+
     private InputProfile profileFor(String exe){
         if(exe==null)return InputProfile.DESKTOP;
-        return InputProfile.parse(getPreferences(MODE_PRIVATE).getString("input_profile:"+exe.toLowerCase(Locale.ROOT),null),isExplorer(exe)?InputProfile.DESKTOP:InputProfile.DIRECT);
+        return InputProfile.parse(getPreferences(MODE_PRIVATE).getString(profilePreference(exe),null),isExplorer(exe)?InputProfile.DESKTOP:InputProfile.DIRECT);
     }
     private void saveProfile(String exe,InputProfile p){
         if(exe!=null)
-            getPreferences(MODE_PRIVATE).edit().putString("input_profile:"+exe.toLowerCase(Locale.ROOT),p.name()).apply();
+            getPreferences(MODE_PRIVATE).edit().putString(profilePreference(exe),p.name()).apply();
     }
     private void chooseInputProfile(boolean active){
         if(active&&!running || !active&&(busy||selected==null))return;
@@ -1206,7 +1303,7 @@ public final class MainActivity extends AppCompatActivity {
         if(desktopStage==null)return;
         if(gameOverlay!=null){gameOverlay.releaseAll();desktopStage.removeView(gameOverlay);gameOverlay=null;}
         if(!runProfile.overlay())return;
-        gameOverlay=new GameControlOverlay(this,runProfile,new GameControlOverlay.Sink(){
+        gameOverlay=new GameControlOverlay(this,layoutFor(activeExe,runProfile),new GameControlOverlay.Sink(){
             public void key(int vk,boolean down){sendHeldKey(vk,down);}
             public void mouse(int mask,boolean down){
                 if(down)overlayMouseButtons|=mask;else overlayMouseButtons&=~mask;
@@ -1214,12 +1311,13 @@ public final class MainActivity extends AppCompatActivity {
             }
         });
         desktopStage.addView(gameOverlay,1,new FrameLayout.LayoutParams(-1,-1));
-        gameOverlay.setVisibility(guestKeyboardVisible()||controls.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE);
+        gameOverlay.setVisibility(controlEditor!=null||guestKeyboardVisible()||controls.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE);
     }
     private int[] map(float x,float y){
         return GuestInput.pointer(x,y,preview.getWidth(),preview.getHeight(),frameWidth,frameHeight);
     }
     private boolean onPhysicalMouse(MotionEvent e){
+        if(controlEditor!=null)return true;
         if(!running||scrollMode||frameWidth<=0||frameHeight<=0||!e.isFromSource(InputDevice.SOURCE_MOUSE))return false;
         int[] point=map(e.getX(),e.getY());if(point==null)return false;
         int b=e.getButtonState(),mask=((b&MotionEvent.BUTTON_PRIMARY)!=0?1:0)|((b&MotionEvent.BUTTON_SECONDARY)!=0?2:0)|((b&MotionEvent.BUTTON_TERTIARY)!=0?4:0);
@@ -1240,6 +1338,7 @@ public final class MainActivity extends AppCompatActivity {
         gesturePointer.move(f<0?-1:first,point[0],point[1],x,y,q<0?-1:second,q<0?0:e.getX(q),q<0?0:e.getY(q),guestScale(),e.getEventTime());
     }
     private boolean onGuestPointer(MotionEvent e) {
+        if(controlEditor!=null)return true;
         if(!running || scrollMode || frameWidth<=0 || frameHeight<=0) return false;
         if(e.isFromSource(InputDevice.SOURCE_MOUSE))return onPhysicalMouse(e);
         int action=e.getActionMasked(),index=e.getActionIndex();
@@ -1356,7 +1455,8 @@ public final class MainActivity extends AppCompatActivity {
         immersive(true);
     }
 
-    private void leaveDesktopFullscreen() {
+    private void leaveDesktopFullscreen(){leaveDesktopFullscreen(false);}
+    private void leaveDesktopFullscreen(boolean keepPreview) {
         if(!fullscreenDesktop) return;
         closeGuestKeyboard(); releaseInputs();
         if(guestKeyboard!=null&&guestKeyboard.getParent()==desktopStage)desktopStage.removeView(guestKeyboard);
@@ -1367,9 +1467,9 @@ public final class MainActivity extends AppCompatActivity {
         preview.setLayoutParams(new FrameLayout.LayoutParams(-1,-2));
         homeContent.addView(guestSurface,new LinearLayout.LayoutParams(-1,-2));
         homeUi.addView(controls,new LinearLayout.LayoutParams(-1,-2));
-        preview.setVisibility(View.GONE); preview.setImageDrawable(null);
+        if(!keepPreview){preview.setVisibility(View.GONE); preview.setImageDrawable(null);}
         touchModeButton.setVisibility(View.VISIBLE);
-        controls.setVisibility(View.GONE);
+        controls.setVisibility(keepPreview&&running?View.VISIBLE:View.GONE);
         setContentView(homeStage); immersive(false);
         if(android.os.Build.VERSION.SDK_INT>=28){
             WindowManager.LayoutParams w=getWindow().getAttributes();
@@ -1427,7 +1527,7 @@ public final class MainActivity extends AppCompatActivity {
             final String m=message; final Bitmap b=frame;
             runOnUiThread(()->{
                 detail.setText(m); if (b!=null) { preview.setImageBitmap(b); preview.setVisibility(View.VISIBLE); }
-                closeGuestKeyboard(); releaseInputs(); disableFastCursor(); running=false; busy=false; resetPerformance(); leaveDesktopFullscreen(); activeExe=null; refresh();
+                abandonControlEditor(); closeGuestKeyboard(); releaseInputs(); disableFastCursor(); running=false; busy=false; resetPerformance(); leaveDesktopFullscreen(); activeExe=null; refresh();
             });
         });
     }

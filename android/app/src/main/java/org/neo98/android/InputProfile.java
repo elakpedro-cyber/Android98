@@ -5,10 +5,11 @@ enum InputProfile {
     DIRECT("Direct touch"),
     CURSOR("Cursor (trackpad)"),
     WASD("Game controls (WASD)"),
-    ARROWS("Game controls (arrows)");
+    ARROWS("Game controls (arrows)"),
+    CUSTOM("Custom controls");
     final String label;
     InputProfile(String label){this.label=label;}
-    boolean overlay(){return this==WASD||this==ARROWS;}
+    boolean overlay(){return this==WASD||this==ARROWS||this==CUSTOM;}
     int up(){return this==ARROWS?38:'W';}
     int down(){return this==ARROWS?40:'S';}
     int left(){return this==ARROWS?37:'A';}
