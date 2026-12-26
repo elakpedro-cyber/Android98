@@ -85,3 +85,9 @@ The pure Java test classes in android/tests cover ZIP import and touch/key mappi
 ## 0.4.7 independent cursor presentation
 - Cursor profile draws the actual Windows pointer shape and hotspot as an Android-side overlay, independently of guest frame production. Input positions update promptly while the guest processes queued messages; real guest position and visibility are reconciled on the native thread. Other profiles and unsupported cursor modes retain guest compositing.
 - This improves pointer responsiveness when Explorer is busy, not the execution speed of the underlying guest application.
+
+## 0.4.8 generic ARM64 FEX and host performance
+- Android runtime uses generic ARM64 -O2 (previously -O1); FEX itself was already optimized. No Snapdragon-only ISA tuning; hardware feature detection and exact x87, memory protection and SMC semantics are retained.
+- FEX coalesces validated contiguous guest memory reads/writes; aliased side pages retain the conservative page walk. Context restoration avoids redundant FPCR writes. Physical phone median of 3 runs: 64 KiB transfer workload 1.766 to 1.540 ms, 100,000 context restores 2.727 to 2.513 ms. FEX JIT 300 instructions/multiblock remain default after variant measurements; no aggressive precision or memory checks disabled.
+- Generic -O2 host physical comparison, 12 samples per workload: Win32 API 7.329 to 6.550 ms, GDI 11.762 to 11.649 ms, integer/floating point essentially unchanged, D3D9 small/nondeterministic difference within run variation. Cold 1,000-entry directory enumeration 41.3 to 31.0 ms; 2,000 entries 109.2 to 102.6 ms. These are narrowly scoped synthetic workloads, not guaranteed game FPS increases.
+- Cortex-A76/A55 QEMU CPU feature-profile compatibility checks passed; these are not measurements on a real Helio phone.

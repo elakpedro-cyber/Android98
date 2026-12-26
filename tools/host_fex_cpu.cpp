@@ -1119,7 +1119,11 @@ class FexCpu final : public Cpu
         }
         if (!AllMapped(address, size))
             return CpuError::ReadUnmapped;
-        EachPage(address, size, [&](uint8_t *bytes, unsigned done, unsigned n) { memcpy((uint8_t *)out + done, bytes, n); });
+        // Every backed page has its bytes at direct+address, except private
+        // side pages sharing a host page with an aliased guest mapping.
+        // The entire range has been checked above; coalesce ordinary copies.
+        if (size && side.empty()) memcpy(out, direct + address, size);
+        else EachPage(address, size, [&](uint8_t *bytes, unsigned done, unsigned n) { memcpy((uint8_t *)out + done, bytes, n); });
         return CpuError::Ok;
     }
     unsigned Write(unsigned address, const void *data, unsigned size) override
@@ -1158,7 +1162,10 @@ class FexCpu final : public Cpu
         if (!size)
             return CpuError::Ok;
         DropCode(address, size);
-        EachPage(address, size,
+        // Invalidate translated code before the same contiguous-view fast
+        // path; a side page anywhere keeps the conservative page walk.
+        if (side.empty()) memcpy(direct + address, data, size);
+        else EachPage(address, size,
                  [&](uint8_t *bytes, unsigned done, unsigned n) { memcpy(bytes, (const uint8_t *)data + done, n); });
         return CpuError::Ok;
     }
@@ -1449,8 +1456,11 @@ class FexCpu final : public Cpu
         const uint64_t mode = ((control & 1) << 1) | ((control >> 1) & 1);
         uint64_t fpcr;
         __asm__ volatile("mrs %0, fpcr" : "=r"(fpcr));
-        fpcr = (fpcr & ~(3ull << 22)) | (mode << 22);
-        __asm__ volatile("msr fpcr, %0" ::"r"(fpcr));
+        const uint64_t wanted = (fpcr & ~(3ull << 22)) | (mode << 22);
+        // The usual Win32 rounding mode is already installed. Read the
+        // actual FPCR every time (other host code may have changed it), but
+        // do not issue a redundant system-register write on thread restore.
+        if (wanted != fpcr) __asm__ volatile("msr fpcr, %0" ::"r"(wanted));
     }
     static void RegistersToExtended(FEXCore::Core::CPUState &state)
     {

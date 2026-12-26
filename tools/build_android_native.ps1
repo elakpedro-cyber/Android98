@@ -33,7 +33,7 @@ if ($FixedFunctionOnly) {
     "-DCMAKE_TOOLCHAIN_FILE=$ndk/build/cmake/android.toolchain.cmake" `
     "-DANDROID_ABI=arm64-v8a" "-DANDROID_PLATFORM=android-$Api" `
     "-DANDROID_STL=c++_static" "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON" `
-    "-DCMAKE_BUILD_TYPE=Release" "-DCMAKE_CXX_FLAGS_RELEASE=-O1 -DNDEBUG" "-DNEO98_SHADERC_A=$shaderc"
+    "-DCMAKE_BUILD_TYPE=Release" "-DCMAKE_CXX_FLAGS_RELEASE=-O2 -DNDEBUG" "-DNEO98_SHADERC_A=$shaderc"
 if ($LASTEXITCODE) { throw "Android configuration failed ($LASTEXITCODE)" }
 & $cmake --build $out --parallel $Jobs --target neo98_android neo98_android_smoke
 if ($LASTEXITCODE) { throw "Android compilation failed ($LASTEXITCODE)" }

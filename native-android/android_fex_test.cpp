@@ -45,11 +45,32 @@ static void flush_probe(Cpu *cpu){
   puts("PASS: sparse code flush, direct writes, remap and repeated flush");
  }
 }
+static void bulk_probe(Cpu *cpu){
+ // Cross-page host bulk transfer. On a 16KiB host this private page
+ // becomes a side page next to a shared 4KiB page; it must retain its own
+ // bytes rather than reading the unrelated contiguous direct view.
+ constexpr unsigned bulk=0x40000;
+ auto *block=static_cast<unsigned char*>(LinuxSharedMemory::Allocate(16384));
+ require(block,"bulk memfd allocation");
+ ck(cpu->Map(bulk+4096,4096,Prot::Read|Prot::Write));
+ ck(cpu->MapHost(bulk,4096,Prot::Read|Prot::Write,block));
+ unsigned char bytes[32],readback[32];
+ for(unsigned i=0;i<32;++i)bytes[i]=static_cast<unsigned char>(i+1);
+ ck(cpu->Write(bulk+4080,bytes,sizeof bytes));
+ ck(cpu->Read(bulk+4080,readback,sizeof readback));
+ require(!std::memcmp(bytes,readback,sizeof bytes),"cross-page host bulk transfer");
+ require(!std::memcmp(block+4080,bytes,16),"cross-page shared view");
+ require(cpu->Write(bulk+8190,bytes,sizeof bytes)==CpuError::WriteUnmapped,"unmapped bulk write");
+ require(cpu->Read(bulk+8190,readback,sizeof readback)==CpuError::ReadUnmapped,"unmapped bulk read");
+ ck(cpu->Unmap(bulk,8192));LinuxSharedMemory::Free(block);
+ puts("PASS: cross-page host transfer, shared/private boundary, unmapped range rejection");
+}
 int main(int argc,char **argv){
  const auto backend=argc>1&&std::strcmp(argv[1],"unicorn")==0?CpuBackend::Unicorn:CpuBackend::Fex;
  Cpu *p=nullptr;ck(CreateCpu(backend,p,"Android FEX validation"));std::unique_ptr<Cpu> cpu(p);
  require(cpu->Backend()==backend,"engine identity");
  if(argc>1&&std::strcmp(argv[1],"flush-only")==0){flush_probe(cpu.get());return 0;}
+ if(argc>1&&std::strcmp(argv[1],"bulk-only")==0){bulk_probe(cpu.get());return 0;}
  constexpr unsigned code=0x10000,data=0x20000,share=0x30000;
  ck(cpu->Map(code,4096,Prot::All));ck(cpu->Map(data,4096,Prot::Read|Prot::Write));
  // Repeated x86 integer arithmetic: 1,000,000 * (eax += 3).
@@ -83,6 +104,7 @@ int main(int argc,char **argv){
  unsigned status=cpu->Run(code,code+sizeof fault,0);require(status==CpuError::WriteProtected,"write fault semantics");
  ck(cpu->Read(data,&v,4));require(v==3000000,"protected bytes unchanged");
  ck(cpu->Unmap(share,8192));LinuxSharedMemory::Free(shared);
+ bulk_probe(cpu.get());
  ck(cpu->Unmap(data,4096));ck(cpu->Map(data,4096,Prot::Read|Prot::Write));ck(cpu->Read(data,&v,4));require(v==0,"private remap zero");
  puts("PASS: arithmetic, code invalidation, shared aliases, page protection, fresh pages");
  if(backend==CpuBackend::Fex)flush_probe(cpu.get());
