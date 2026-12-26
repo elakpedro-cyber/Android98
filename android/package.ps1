@@ -1,5 +1,6 @@
 param(
     [Parameter(Mandatory=$true)][string]$NativeLibDir,
+    [Parameter(Mandatory=$true)][string]$UiApk,
     [string]$SdkDir,
     [string]$JdkDir,
     [string]$InstallerAsset,
@@ -24,13 +25,8 @@ if (!$JdkDir) {
     }
 }
 if (!$JdkDir) { throw "JDK not found; specify -JdkDir." }
-$src = Join-Path $PSScriptRoot 'app/src/main'
 $tools = Join-Path $SdkDir 'build-tools/35.0.0'
-$android = Join-Path $SdkDir 'platforms/android-35/android.jar'
 $work = Join-Path $Root 'build/android-apk'
-$classes = Join-Path $work 'classes'
-$dex = Join-Path $work 'dex'
-$res = Join-Path $work 'res.zip'
 $rawApk = Join-Path $work 'unsigned.apk'
 $aligned = Join-Path $work 'aligned.apk'
 $key = Join-Path $work 'neo98-debug.p12'
@@ -38,7 +34,7 @@ function Run([string]$program, [string[]]$arguments) {
     & $program @arguments
     if ($LASTEXITCODE -ne 0) { throw "$program failed with exit code $LASTEXITCODE" }
 }
-foreach ($dir in @($work,$classes,$dex,(Split-Path -Parent $OutputApk))) {
+foreach ($dir in @($work,(Split-Path -Parent $OutputApk))) {
     if ($dir) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
 }
 if ($InstallerAsset -and !(Test-Path -LiteralPath $InstallerAsset -PathType Leaf)) { throw "Installer asset ZIP missing" }
@@ -77,19 +73,13 @@ foreach ($library in $nativeLibraries) {
 
     } finally { $fs.Dispose() }
 }
-$sources = @(Get-ChildItem -LiteralPath (Join-Path $src 'java') -Recurse -Filter '*.java' | ForEach-Object FullName)
-Run (Join-Path $JdkDir "bin/javac.exe") (@('-encoding','UTF-8','--release','8','-classpath',$android,'-d',$classes) + $sources)
-$jar = Join-Path $work 'classes.jar'
-Run (Join-Path $JdkDir "bin/jar.exe") @('cf',$jar,'-C',$classes,'.')
-Run (Join-Path $tools 'd8.bat') @('--lib',$android,'--min-api','26','--output',$dex,$jar)
-Run (Join-Path $tools 'aapt2.exe') @('compile','--dir',(Join-Path $src 'res'),'-o',$res)
-Run (Join-Path $tools 'aapt2.exe') @('link','-o',$rawApk,'-I',$android,'--manifest',(Join-Path $src 'AndroidManifest.xml'),$res)
+if (!(Test-Path -LiteralPath $UiApk -PathType Leaf)) { throw "Gradle unsigned UI APK missing. Build :app:assembleStandardRelease or :app:assembleQaRelease first." }
+Copy-Item -LiteralPath (Resolve-Path -LiteralPath $UiApk).Path -Destination $rawApk -Force
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $z=[IO.Compression.ZipFile]::Open($rawApk,[IO.Compression.ZipArchiveMode]::Update)
 try {
-    foreach ($file in @(Get-ChildItem -LiteralPath $dex -Filter 'classes*.dex')) {
-        [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($z,$file.FullName,$file.Name,[IO.Compression.CompressionLevel]::Optimal) | Out-Null
-    }
+    if (!$z.GetEntry('classes.dex') -or !$z.GetEntry('AndroidManifest.xml')) { throw 'Gradle APK has no app DEX or manifest.' }
+    if ($z.Entries | Where-Object { $_.FullName.StartsWith('lib/arm64-v8a/libneo98') -or $_.FullName.StartsWith('assets/neo98-installer') }) { throw 'UI APK already contains Neo98 runtime payload.' }
     if ($InstallerAsset) {
         [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($z,(Resolve-Path -LiteralPath $InstallerAsset).Path,'assets/neo98-installer.zip',[IO.Compression.CompressionLevel]::NoCompression) | Out-Null
     }

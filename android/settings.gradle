@@ -1,0 +1,21 @@
+pluginManagement {
+    repositories {
+        def bridge=System.getenv('NEO98_MAVEN_BRIDGE')
+        if(bridge){
+            maven { url = uri(bridge + '/google'); allowInsecureProtocol = true }
+            maven { url = uri(bridge + '/central'); allowInsecureProtocol = true }
+        } else { google(); mavenCentral(); gradlePluginPortal() }
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        def bridge=System.getenv('NEO98_MAVEN_BRIDGE')
+        if(bridge){
+            maven { url = uri(bridge + '/google'); allowInsecureProtocol = true }
+            maven { url = uri(bridge + '/central'); allowInsecureProtocol = true }
+        } else { google(); mavenCentral() }
+    }
+}
+rootProject.name = 'Neo98Android'
+include ':app'

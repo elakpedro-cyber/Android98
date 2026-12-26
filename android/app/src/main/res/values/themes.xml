@@ -1,0 +1,28 @@
+<resources>
+    <style name="Theme.Neo98" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/neo_primary</item>
+        <item name="colorOnPrimary">@color/neo_on_primary</item>
+        <item name="colorPrimaryContainer">@color/neo_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/neo_on_primary_container</item>
+        <item name="colorSecondaryContainer">@color/neo_secondary_container</item>
+        <item name="colorOnSecondaryContainer">@color/neo_on_secondary_container</item>
+        <item name="colorSurface">@color/neo_surface</item>
+        <item name="colorOnSurface">@color/neo_on_surface</item>
+        <item name="colorSurfaceVariant">@color/neo_surface_variant</item>
+        <item name="colorOnSurfaceVariant">@color/neo_on_surface_variant</item>
+        <item name="colorSurfaceContainer">@color/neo_surface_container</item>
+        <item name="colorSurfaceContainerLow">@color/neo_surface_container_low</item>
+        <item name="colorSurfaceContainerLowest">@color/neo_surface</item>
+        <item name="colorSurfaceContainerHigh">@color/neo_surface_container_high</item>
+        <item name="colorSurfaceContainerHighest">@color/neo_surface_variant</item>
+        <item name="colorSecondary">@color/neo_primary</item>
+        <item name="colorOnSecondary">@color/neo_on_primary</item>
+        <item name="colorOutline">@color/neo_outline</item>
+        <item name="android:windowBackground">@color/neo_surface</item>
+        <item name="android:windowLightStatusBar">@bool/neo_light_bars</item>
+        <item name="android:windowLightNavigationBar">@bool/neo_light_bars</item>
+        <item name="android:statusBarColor">@color/neo_surface</item>
+        <item name="android:navigationBarColor">@color/neo_surface</item>
+        <item name="android:windowSoftInputMode">stateAlwaysHidden|adjustResize</item>
+    </style>
+</resources>

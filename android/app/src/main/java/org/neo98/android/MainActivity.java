@@ -1,6 +1,20 @@
 package org.neo98.android;
 
-import android.app.*;
+import android.app.Activity;
+import android.content.res.ColorStateList;
+import android.content.res.Configuration;
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.app.AppCompatDelegate;
+import androidx.appcompat.app.AlertDialog;
+import com.google.android.material.button.MaterialButton;
+import com.google.android.material.card.MaterialCardView;
+import com.google.android.material.color.MaterialColors;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.progressindicator.LinearProgressIndicator;
+import com.google.android.material.textfield.TextInputEditText;
+import com.google.android.material.textfield.TextInputLayout;
+import com.google.android.material.textview.MaterialTextView;
+import com.google.android.material.appbar.MaterialToolbar;
 import android.content.*;
 import android.graphics.*;
 import android.net.Uri;
@@ -11,7 +25,7 @@ import java.io.*;
 import java.util.*;
 import java.util.concurrent.*;
 
-public final class MainActivity extends Activity {
+public final class MainActivity extends AppCompatActivity {
     private static final int PICK_ZIP = 98;
     private static final int PICK_ISO = 99; private static final int PICK_GAME=100;
     private Button isoButton, installButton, cancelInstallButton;
@@ -47,7 +61,9 @@ public final class MainActivity extends Activity {
     private boolean fexAvailable,cpuFex;
     private EditText guestText;
     private LinearLayout controls, homeUi, homeContent, setupSection, gameSection, diagnosticsSection;
-    private Button setupToggle, diagnosticsToggle;
+    private Button setupToggle, diagnosticsToggle, appearanceButton;
+    private int appearanceMode=AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM;
+    private boolean initialNight, pendingThemeUpdate;
     private boolean setupExpanded=true, diagnosticsExpanded=false, driveReadyBefore=false;
     private ScrollView scroll;
     private Button touchModeButton, fullscreenMenu;
@@ -74,42 +90,131 @@ public final class MainActivity extends Activity {
     };
 
     int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+    private int role(int attr) {
+        return MaterialColors.getColor(this,attr,Color.GRAY);
+    }
+    private int surface(){return role(com.google.android.material.R.attr.colorSurface);}
+    private int onSurface(){return role(com.google.android.material.R.attr.colorOnSurface);}
+    private int muted(){return role(com.google.android.material.R.attr.colorOnSurfaceVariant);}
+    private boolean isNight() {
+        return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)==Configuration.UI_MODE_NIGHT_YES;
+    }
     private TextView label(String text, int size) {
-        TextView t = new TextView(this); t.setText(text); t.setTextSize(size); t.setTextColor(0xff222222);
+        TextView t = new MaterialTextView(this); t.setText(text); t.setTextSize(size); t.setTextColor(onSurface());
         return t;
     }
+    private ColorStateList enabledColors(int normal,int disabled){
+        return new ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled},new int[]{}},new int[]{disabled,normal});
+    }
+    private int overlay(int color,float opacity){return MaterialColors.layer(surface(),color,opacity);}
     private Button button(String text, View.OnClickListener listener) {
-        Button b = new Button(this); b.setText(text); b.setAllCaps(false); b.setOnClickListener(listener); return b;
+        MaterialButton b = new MaterialButton(this);
+        b.setText(text); b.setAllCaps(false); b.setOnClickListener(listener);
+        b.setTextSize(14); b.setMinHeight(dp(48)); b.setMinimumWidth(0); b.setMinWidth(0); b.setInsetTop(dp(4)); b.setInsetBottom(dp(4));
+        b.setCornerRadius(dp(24)); b.setElevation(0f);
+        tonal(b);
+        return b;
+    }
+    private void tonal(MaterialButton b) {
+        b.setBackgroundTintList(enabledColors(role(com.google.android.material.R.attr.colorSecondaryContainer),overlay(onSurface(),0.12f)));
+        b.setTextColor(enabledColors(role(com.google.android.material.R.attr.colorOnSecondaryContainer),overlay(onSurface(),0.38f)));
+    }
+    private void primary(Button button) {
+        MaterialButton b=(MaterialButton)button;
+        b.setBackgroundTintList(enabledColors(role(androidx.appcompat.R.attr.colorPrimary),overlay(onSurface(),0.12f)));
+        b.setTextColor(enabledColors(role(com.google.android.material.R.attr.colorOnPrimary),overlay(onSurface(),0.38f)));
     }
     private LinearLayout section(LinearLayout parent) {
+        MaterialCardView card=new MaterialCardView(this);
+        card.setRadius(dp(20)); card.setCardElevation(0f);
+        card.setCardBackgroundColor(role(com.google.android.material.R.attr.colorSurfaceContainerLow));
+        card.setStrokeWidth(0);
         LinearLayout group=new LinearLayout(this);
         group.setOrientation(LinearLayout.VERTICAL);
-        group.setPadding(dp(12),dp(10),dp(12),dp(10));
-        android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
-        bg.setColor(0xfffaf9f6); bg.setCornerRadius(dp(10)); bg.setStroke(dp(1),0xffd5d3ce);
-        group.setBackground(bg);
+        group.setPadding(dp(16),dp(14),dp(16),dp(14));
+        card.addView(group,new android.widget.FrameLayout.LayoutParams(-1,-2));
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
-        lp.bottomMargin=dp(12); parent.addView(group,lp);
+        lp.bottomMargin=dp(12); parent.addView(card,lp);
         return group;
     }
+    private void sectionVisible(LinearLayout group,boolean yes){
+        ((View)group.getParent()).setVisibility(yes?View.VISIBLE:View.GONE);
+    }
     private void heading(LinearLayout parent,String text) {
-        TextView t=label(text,19); t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
-        t.setPadding(0,0,0,dp(6)); parent.addView(t);
+        TextView t=label(text,20); t.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        t.setPadding(0,0,0,dp(8)); parent.addView(t);
+    }
+    private TextInputLayout field(String hint,EditText edit){
+        TextInputLayout field=new TextInputLayout(this);
+        field.setBoxBackgroundMode(TextInputLayout.BOX_BACKGROUND_OUTLINE);
+        edit.setHint(null); edit.setBackground(null);
+        edit.setPadding(dp(14),dp(14),dp(14),dp(14)); edit.setMinHeight(dp(56));
+        field.setHint(hint);
+        field.setBoxCornerRadii(dp(12),dp(12),dp(12),dp(12));
+        field.addView(edit,new LinearLayout.LayoutParams(-1,-2));
+        return field;
+    }
+    private String appearanceLabel(){
+        return appearanceMode==AppCompatDelegate.MODE_NIGHT_YES?"Dark":
+            appearanceMode==AppCompatDelegate.MODE_NIGHT_NO?"Light":"System";
+    }
+    private void chooseAppearance(){
+        if(busy)return;
+        final String[] choices={"System default","Light","Dark"};
+        final int[] modes={AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM,AppCompatDelegate.MODE_NIGHT_NO,AppCompatDelegate.MODE_NIGHT_YES};
+        int checked=appearanceMode==modes[1]?1:appearanceMode==modes[2]?2:0;
+        new MaterialAlertDialogBuilder(this).setTitle("Appearance")
+            .setSingleChoiceItems(choices,checked,(dialog,i)->{
+                dialog.dismiss();
+                if(appearanceMode==modes[i])return;
+                Runnable change=()->{
+                    appearanceMode=modes[i];
+                    getPreferences(MODE_PRIVATE).edit().putInt("appearance_mode",appearanceMode).apply();
+                    recreate();
+                };
+                if(productKey!=null && productKey.length()>0){
+                    new MaterialAlertDialogBuilder(this).setTitle("Change appearance?")
+                        .setMessage("The unsaved product key will be cleared. Your installed Windows drive will not change.")
+                        .setPositiveButton("Change theme",(d,w)->change.run()).setNegativeButton("Cancel",null).show();
+                } else change.run();
+            }).setNegativeButton("Cancel",null).show();
+    }
+    private void applySystemBarAppearance(){
+        boolean light=!isNight();
+        if(android.os.Build.VERSION.SDK_INT>=30){
+            WindowInsetsController c=getWindow().getInsetsController();
+            if(c!=null){
+                int mask=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                c.setSystemBarsAppearance(light?mask:0,mask);
+            }
+        } else {
+            getWindow().getDecorView().setSystemUiVisibility(light?View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR:0);
+            getWindow().setStatusBarColor(surface()); getWindow().setNavigationBarColor(surface());
+        }
     }
     private void updateSections() {
         boolean ready=desktopExecutable()!=null;
         if(ready!=driveReadyBefore) { setupExpanded=!ready; driveReadyBefore=ready; }
         if(!ready || installing)setupExpanded=true;
-        setupSection.setVisibility(setupExpanded?View.VISIBLE:View.GONE);
-        setupToggle.setText(setupExpanded?"Hide Windows setup":"Windows setup / import");
+        sectionVisible(setupSection,setupExpanded);
+        setupToggle.setText(!ready?"Windows setup":setupExpanded?"Hide Windows setup":"Windows setup / import");
+        setupToggle.setVisibility(ready?View.VISIBLE:View.GONE);
         setupToggle.setEnabled(ready&&!busy);
-        gameSection.setVisibility(ready?View.VISIBLE:View.GONE);
+        sectionVisible(gameSection,ready);
         desktopButton.setVisibility(ready?View.VISIBLE:View.GONE);
-        diagnosticsSection.setVisibility(diagnosticsExpanded?View.VISIBLE:View.GONE);
+        sectionVisible(diagnosticsSection,diagnosticsExpanded);
         diagnosticsToggle.setText(diagnosticsExpanded?"Hide diagnostics":"Advanced / diagnostics");
     }
     @Override public void onCreate(Bundle state) {
+        appearanceMode=getPreferences(MODE_PRIVATE).getInt("appearance_mode",AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM);
+        getDelegate().setLocalNightMode(appearanceMode);
         super.onCreate(state);
+        initialNight=isNight();
+        if(state!=null){
+            selectedIso=state.getParcelable("selectedIso");
+            setupExpanded=state.getBoolean("setupExpanded",true);
+            diagnosticsExpanded=state.getBoolean("diagnosticsExpanded",false);
+        }
         drive = new File(getFilesDir(), "drive_c");
         driveStore=new DriveStore(getFilesDir());
         output = new File(getFilesDir(), "run_output");
@@ -119,10 +224,10 @@ public final class MainActivity extends Activity {
             cpuFex=fexAvailable && getPreferences(MODE_PRIVATE).getBoolean("cpu_fex",false);
             if(NativeBridge.available() && !NativeBridge.nativeSelectCpu(cpuFex)) cpuFex=false;
         } catch(Throwable ignored){ fexAvailable=false; cpuFex=false; }
-        LinearLayout root=new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(0xfff1f0ed); 
+        LinearLayout root=new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(surface());
         scroll = new ScrollView(this);
-        LinearLayout ui = new LinearLayout(this); ui.setOrientation(LinearLayout.VERTICAL); ui.setPadding(dp(22),dp(28),dp(22),dp(28));
-        ui.setBackgroundColor(0xfff1f0ed);
+        LinearLayout ui = new LinearLayout(this); ui.setOrientation(LinearLayout.VERTICAL); ui.setPadding(dp(16),dp(6),dp(16),dp(24));
+        ui.setBackgroundColor(surface());
         homeUi=root; homeContent=ui; scroll.addView(ui); root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1)); setContentView(root);
         root.setOnApplyWindowInsetsListener((view, insets) -> {
             if (android.os.Build.VERSION.SDK_INT >= 30) {
@@ -131,21 +236,26 @@ public final class MainActivity extends Activity {
             }
             return insets;
         });
-        TextView title = label("Neo98", 30); title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        ui.addView(title);
-        TextView subtitle=label("Android ARM64 / 0.3.8 beta",14);
-        subtitle.setTextColor(0xff616a70); subtitle.setPadding(0,0,0,dp(15));
-        ui.addView(subtitle);
+        MaterialToolbar toolbar=new MaterialToolbar(this);
+        toolbar.setTitle("Neo98");
+        toolbar.setSubtitle("Android ARM64 / 0.3.9 beta");
+        toolbar.setTitleTextColor(onSurface()); toolbar.setSubtitleTextColor(muted());
+        toolbar.setBackgroundColor(surface());
+        root.addView(toolbar,0,new LinearLayout.LayoutParams(-1,dp(64)));
+        appearanceButton=button("Appearance: "+appearanceLabel(),v->chooseAppearance());
+        ui.addView(appearanceButton);
+        ui.setFocusableInTouchMode(true); ui.requestFocus();
+        applySystemBarAppearance();
         LinearLayout runtime=section(ui);
         heading(runtime,"Windows 98");
         desktopButton=button("Start Windows 98",v->launchDesktop());
-        desktopButton.setTextSize(19);
+        desktopButton.setTextSize(16); primary(desktopButton);
         runtime.addView(desktopButton,new LinearLayout.LayoutParams(-1,dp(60)));
         cpuButton=button(cpuLabel(),v->chooseCpu());
         cpuButton.setVisibility(fexAvailable?View.VISIBLE:View.GONE);
         runtime.addView(cpuButton);
 
-        TextView intro = label("Install Windows 98 SE from your own setup ISO, or import an existing Neo98 drive. No operating system or licence is bundled. Installation files remain in private app storage.", 15);
+        TextView intro = label("Run Windows 98 SE apps on ARM64. Install with your own ISO and product key, or import a prepared drive.", 15);
         intro.setPadding(0,dp(12),0,dp(16)); runtime.addView(intro);
         status = label("Checking native runtime…",14); runtime.addView(status);
         detail = label("",13); detail.setTextIsSelectable(true); detail.setPadding(0,dp(8),0,dp(14)); runtime.addView(detail);
@@ -157,19 +267,20 @@ public final class MainActivity extends Activity {
         installTitle.setPadding(0,dp(12),0,dp(6));
         setupSection.addView(installTitle);
         isoButton=button("1   Choose Windows 98 SE ISO",v->pickIso()); setupSection.addView(isoButton);
-        isoLabel=label("No ISO selected.",13); setupSection.addView(isoLabel);
-        productKey=new EditText(this);
-        productKey.setHint("XXXXX-XXXXX-XXXXX-XXXXX-XXXXX");
+        isoLabel=label(selectedIso==null?"No ISO selected.":"ISO selected.",13); setupSection.addView(isoLabel);
+        productKey=new TextInputEditText(this);
         productKey.setSingleLine(true);
         productKey.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         productKey.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         productKey.setSaveEnabled(false);
         productKey.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         productKey.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(40)});
-        setupSection.addView(productKey);
-        installButton=button("2   Install Windows 98",v->startInstall()); setupSection.addView(installButton);
+        TextInputLayout keyField=field("Windows product key",productKey);
+        keyField.setHelperText("25 characters");
+        setupSection.addView(keyField);
+        installButton=button("2   Install Windows 98",v->startInstall()); primary(installButton); setupSection.addView(installButton);
         cancelInstallButton=button("Cancel installation",v->cancelInstall()); setupSection.addView(cancelInstallButton);
-        installProgress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal); installProgress.setIndeterminate(true); setupSection.addView(installProgress);
+        installProgress=new LinearProgressIndicator(this); installProgress.setIndeterminate(true); setupSection.addView(installProgress);
         setupHelp=label(NativeBridge.installerAvailable() ?
             "Use your own compatible Windows 98 SE ISO and genuine product key. The key is not saved by Neo98's Android UI." :
             "Direct ISO setup is not available in this native build. An existing prepared Neo98 drive ZIP can still be imported below.",13);
@@ -185,7 +296,7 @@ public final class MainActivity extends Activity {
         selection = label("",14); selection.setPadding(0,dp(6),0,dp(12)); gameSection.addView(selection);
         profileButton=button("Input profile: select an EXE",v->chooseInputProfile(false));
         gameSection.addView(profileButton);
-        launchButton = button("Run guest EXE",v -> launch()); gameSection.addView(launchButton);
+        launchButton = button("Run guest EXE",v -> launch()); primary(launchButton); gameSection.addView(launchButton);
         fullscreenLaunchButton=button("Run guest EXE fullscreen",v->launchExecutable(selected,true));
         gameSection.addView(fullscreenLaunchButton);
         TextView hint = label("Experimental guest runtime. Rendering and input are limited to supported guest programs. Desktop: tap for LMB, touch with a second finger for RMB at the first contact, drag to move windows. Each game can use direct touch or its own overlay controls. Switch Touch: Scroll to scroll the page. No audio or full hardware emulation is promised.",13);
@@ -206,7 +317,7 @@ public final class MainActivity extends Activity {
         preview.setOnTouchListener((view,event)->onGuestPointer(event));
         preview.setOnGenericMotionListener((view,event)->onPhysicalMouse(event));
         controls=new LinearLayout(this); controls.setOrientation(LinearLayout.VERTICAL); controls.setVisibility(View.GONE);
-        root.addView(controls,new LinearLayout.LayoutParams(-1,-2)); controls.setBackgroundColor(0xffe9e8e4); controls.setPadding(dp(8),0,dp(8),dp(4));
+        root.addView(controls,new LinearLayout.LayoutParams(-1,-2)); controls.setBackgroundColor(role(com.google.android.material.R.attr.colorSurfaceContainer)); controls.setPadding(dp(8),0,dp(8),dp(4));
         LinearLayout row=new LinearLayout(this);
         stopButton=button("Stop guest",v->{
             try { NativeBridge.nativeStop(); detail.setText("Stopping guest…"); }
@@ -223,10 +334,10 @@ public final class MainActivity extends Activity {
         row.addView(mouseButton,new LinearLayout.LayoutParams(0,-2,1));
         row.addView(touchModeButton,new LinearLayout.LayoutParams(0,-2,1));
         controls.addView(row);
-        guestText=new EditText(this);
+        guestText=new TextInputEditText(this);
         guestText.setSingleLine(true); guestText.setHint("Type into guest");
         guestText.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        controls.addView(guestText);
+        controls.addView(field("Type into guest",guestText));
         guestText.addTextChangedListener(new android.text.TextWatcher() {
             public void beforeTextChanged(CharSequence s,int start,int count,int after) {}
             public void onTextChanged(CharSequence s,int start,int before,int count) {}
@@ -254,7 +365,19 @@ public final class MainActivity extends Activity {
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
     @Override protected void onResume() {
-        super.onResume(); visible=true; updateScreenFlag(); if(fullscreenDesktop) immersive(true);
+        super.onResume(); visible=true; updateScreenFlag(); if(fullscreenDesktop) immersive(true); else applySystemBarAppearance();
+    }
+    @Override protected void onSaveInstanceState(Bundle out){
+        super.onSaveInstanceState(out);
+        out.putParcelable("selectedIso",selectedIso);
+        out.putBoolean("setupExpanded",setupExpanded);
+        out.putBoolean("diagnosticsExpanded",diagnosticsExpanded);
+    }
+    @Override public void onConfigurationChanged(Configuration config){
+        super.onConfigurationChanged(config);
+        if(appearanceMode==AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM && isNight()!=initialNight){
+            if(busy)pendingThemeUpdate=true; else recreate();
+        }
     }
     @Override protected void onPause() {
         releaseInputs(); visible=false; updateScreenFlag(); super.onPause();
@@ -277,6 +400,11 @@ public final class MainActivity extends Activity {
 
     private void configureInstallerToolkit() {
         if(!NativeBridge.available()) return;
+        // A theme-only Activity recreation shares the already validated native installer.
+        if(NativeBridge.installerAvailable()){
+            runOnUiThread(()->detail.setText("Installer ready. Toolkit already verified."));
+            return;
+        }
         File apk=new File(getApplicationInfo().sourceDir);
         File toolkit=new File(getFilesDir(),"installer-toolkit-"+apk.lastModified()+"-"+apk.length());
         File stage=new File(getFilesDir(),"toolkit-"+UUID.randomUUID());
@@ -331,6 +459,8 @@ public final class MainActivity extends Activity {
     private void refresh() {
         updateScreenFlag();
         updateSections();
+        appearanceButton.setEnabled(!busy);
+        if(pendingThemeUpdate&&!busy){pendingThemeUpdate=false; frameHandler.post(this::recreate);}
         if(cpuButton!=null)cpuButton.setEnabled(!busy && fexAvailable);
         importButton.setEnabled(!busy); gameImportButton.setEnabled(!busy && desktopExecutable()!=null);
         isoButton.setEnabled(!busy);
@@ -357,7 +487,7 @@ public final class MainActivity extends Activity {
     private void chooseCpu(){
         if(busy||!fexAvailable)return;
         final String[] choices={"Unicorn (compatibility)","FEX (experimental acceleration)"};
-        new AlertDialog.Builder(this).setTitle("x86 CPU engine")
+        new MaterialAlertDialogBuilder(this).setTitle("x86 CPU engine")
             .setSingleChoiceItems(choices,cpuFex?1:0,(dialog,i)->{
                 dialog.dismiss(); final boolean requested=i==1;
                 if(requested==cpuFex)return;
@@ -366,7 +496,7 @@ public final class MainActivity extends Activity {
                     getPreferences(MODE_PRIVATE).edit().putBoolean("cpu_fex",cpuFex).apply();
                     cpuButton.setText(cpuLabel()); detail.setText("CPU engine selected for the next guest.");
                 } else {
-                    new AlertDialog.Builder(this).setTitle("Restart Neo98")
+                    new MaterialAlertDialogBuilder(this).setTitle("Restart Neo98")
                         .setMessage("The CPU engine cannot be changed after a guest or diagnostic has started. Save the choice and close Neo98, then reopen it. Your Windows drive is kept.")
                         .setPositiveButton("Save and close",(d,w)->{
                             getPreferences(MODE_PRIVATE).edit().putBoolean("cpu_fex",requested).commit();
@@ -407,7 +537,7 @@ public final class MainActivity extends Activity {
         if(busy || desktopExecutable()==null) return;
         final String[] labels={"DirectDraw (video memory)","Direct3D 5 HAL","Direct3D 6 HAL","Direct3D 7 HAL (DX7+)","Direct3D 8 HAL (DX8+)","Direct3D 9 HAL (DX9+)","OpenGL 1.1 ICD","GDI acceleration (pattern ROP3)","Test game controls (WASD)"};
         final String[] probes={"DDRAWVID.EXE","D3D5HAL.EXE","D3D6HAL.EXE","D3D7HAL.EXE","D3D8HAL.EXE","D3D9HAL.EXE","GL11ICD.EXE","GDIHAL.EXE","INPUTPAD.EXE"};
-        new AlertDialog.Builder(this).setTitle("Guest graphics diagnostics").setItems(labels,(dialog,i)->{
+        new MaterialAlertDialogBuilder(this).setTitle("Guest graphics diagnostics").setItems(labels,(dialog,i)->{
             if(i==2)runDirect3DTest();else {if("INPUTPAD.EXE".equals(probes[i]))saveProfile("NEO98GPU/INPUTPAD.EXE",InputProfile.WASD);runGraphicsProbe(probes[i],"probes/"+probes[i]);}
         }).setNegativeButton("Cancel",null).show();
     }
@@ -620,7 +750,7 @@ public final class MainActivity extends Activity {
         if (executables.isEmpty()) return;
         final ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_list_item_1,new ArrayList<>(executables));
         LinearLayout container=new LinearLayout(this); container.setOrientation(LinearLayout.VERTICAL);
-        EditText query=new EditText(this); query.setSingleLine(true); query.setHint("Search filename or path"); container.addView(query);
+        EditText query=new TextInputEditText(this); query.setSingleLine(true); query.setHint("Search filename or path"); container.addView(query);
         ListView list=new ListView(this); list.setAdapter(adapter); container.addView(list,new LinearLayout.LayoutParams(-1,dp(320)));
         query.addTextChangedListener(new android.text.TextWatcher() {
             public void beforeTextChanged(CharSequence s,int start,int count,int after) {}
@@ -634,7 +764,7 @@ public final class MainActivity extends Activity {
             }
             public void afterTextChanged(android.text.Editable s) {}
         });
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Guest executable (drive C:)").setView(container).setNegativeButton("Cancel",null).create();
+        AlertDialog dialog=new MaterialAlertDialogBuilder(this).setTitle("Guest executable (drive C:)").setView(container).setNegativeButton("Cancel",null).create();
         list.setOnItemClickListener((p,v,pos,id)->{
             selected=adapter.getItem(pos); getPreferences(MODE_PRIVATE).edit().putString("exe",selected).apply(); refresh(); dialog.dismiss();
         });
@@ -695,7 +825,7 @@ public final class MainActivity extends Activity {
         final String[] labels=new String[profiles.length];
         for(int i=0;i<profiles.length;i++)labels[i]=profiles[i].label;
         InputProfile current=active?runProfile:profileFor(exe);
-        new AlertDialog.Builder(this).setTitle("Input profile")
+        new MaterialAlertDialogBuilder(this).setTitle("Input profile")
             .setSingleChoiceItems(labels,current.ordinal(),(dialog,index)->{
                 dialog.dismiss();InputProfile next=profiles[index];saveProfile(exe,next);
                 if(active){
@@ -808,10 +938,11 @@ public final class MainActivity extends Activity {
             if(controller!=null) {
                 controller.setSystemBarsBehavior(android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
                 if(enabled) controller.hide(android.view.WindowInsets.Type.systemBars());
-                else controller.show(android.view.WindowInsets.Type.systemBars());
+                else { controller.show(android.view.WindowInsets.Type.systemBars()); applySystemBarAppearance(); }
             }
         } else getWindow().getDecorView().setSystemUiVisibility(enabled ?
             View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY : 0);
+        if(!enabled)applySystemBarAppearance();
     }
 
     private void toggleDesktopControls() {
@@ -838,7 +969,7 @@ public final class MainActivity extends Activity {
         desktopStage.addView(controls,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
         controls.setVisibility(View.GONE); touchModeButton.setVisibility(View.GONE);
         fullscreenMenu=button("Menu",v->toggleDesktopControls());
-        fullscreenMenu.setTextSize(11);
+        fullscreenMenu.setTextSize(11); fullscreenMenu.setMinHeight(0); ((MaterialButton)fullscreenMenu).setInsetTop(0); ((MaterialButton)fullscreenMenu).setInsetBottom(0); fullscreenMenu.setPadding(0,0,0,0);
         FrameLayout.LayoutParams menuParams=new FrameLayout.LayoutParams(dp(64),dp(42),Gravity.TOP|Gravity.RIGHT);
         menuParams.setMargins(dp(8),dp(8),dp(8),dp(8));
         desktopStage.addView(fullscreenMenu,menuParams);

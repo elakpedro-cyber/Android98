@@ -1,0 +1,35 @@
+plugins {
+    id 'com.android.application'
+}
+android {
+    namespace 'org.neo98.android'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'org.neo98.android'
+        minSdk 28
+        targetSdk 35
+        versionCode 18
+        versionName '0.3.9'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+    packaging { jniLibs { useLegacyPackaging = true } }
+    buildTypes {
+        release { minifyEnabled false }
+    }
+    flavorDimensions += 'audience'
+    productFlavors {
+        standard { dimension 'audience' }
+        qa {
+            dimension 'audience'
+            applicationIdSuffix '.qa'
+
+        }
+    }
+}
+dependencies {
+    implementation 'com.google.android.material:material:1.13.0'
+}
+

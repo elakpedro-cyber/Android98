@@ -6,6 +6,7 @@ This Android ARM64 app embeds Neo98's native runtime; it is not a Termux wrapper
 
 - Android 9.0 or newer on AArch64 (arm64-v8a).
 - Install the APK built with the development signer.
+- **Appearance**: System default, Light or Dark. Your choice is saved locally and changes only the Android launcher, never the Windows guest.
 - Optionally use **Test x86 runtime** to verify a small native x86 CPU instruction sequence before importing Windows; this is not a Windows guest test.
 - Select **Choose Windows 98 SE ISO**, supply your own compatible setup image and genuine product key, and choose **Install Windows 98** when this native build supports setup. Progress and cancellation are available. The Java UI does not save the key, and a failed or canceled installation does not replace the existing drive.
 - **Advanced: import prepared Neo98 ZIP** is a fallback for existing Neo98 installations. The ZIP must include both the root .neo98-index sidecar and WINDOWS directory at its root (or inside one enclosing directory). A plain Windows folder or ISO is not a prepared drive tree.
@@ -17,13 +18,17 @@ The Android Storage Access Framework supplies a stream; a selected ISO is copied
 
 ## Package from Windows
 
-Prerequisites: JDK, Android SDK platform 35 and build-tools 35.0.0. First compile Neo98's actual Android native runtime according to the native build instructions.
+Prerequisites: JDK, Gradle 9.8.2, Android SDK platform 35, build-tools 35.0.0 and 36.0.0. The official Material Components Android 1.13.0 dependency and AndroidX are resolved with AGP 9.4.0 from Google Maven and Maven Central. First compile Neo98's actual Android native runtime according to the native build instructions.
 
 ```powershell
-./android/package.ps1 -NativeLibDir path/to/arm64/shared/libs
+$env:ANDROID_HOME = (Resolve-Path ./build/android-sdk).Path
+gradle -p android :app:assembleStandardRelease
+./android/package.ps1 -UiApk ./android/app/build/outputs/apk/standard/release/app-standard-release-unsigned.apk -NativeLibDir path/to/arm64/shared/libs
 ```
 
-The script checks the ELF architecture and rejects missing libneo98_android.so. Supply required native dependencies alongside it, such as libc++_shared.so if your native build uses the shared C++ runtime. An unsigned intermediate is not an installable deliverable. The script aligns the actual APK with 16 KiB native library alignment and verifies its project-local development signature. Do not use the development signer as a production release credential.
+If Gradle incorrectly reports official Google Maven artifacts as missing, the optional tools/android_maven_bridge.py starts a loopback-only cache of Google Maven and Maven Central. Set NEO98_MAVEN_BRIDGE=http://127.0.0.1:18765 and run the tool with the Gradle executable and arguments.
+
+The Gradle UI APK is unsigned; the packaging script appends the existing native payload and optional setup toolkit before signing. QA builds use :app:assembleQaRelease with an independent application ID. The script checks the ELF architecture and rejects missing libneo98_android.so. Supply required native dependencies alongside it, such as libc++_shared.so if your native build uses the shared C++ runtime. An unsigned intermediate is not an installable deliverable. The script aligns the actual APK with 16 KiB native library alignment and verifies its project-local development signature. Do not use the development signer as a production release credential.
 
 Optional `-GraphicsProbeAsset` packages the locally built open-source Direct3D 6 diagnostic for the GPU test button. The Vulkan backend build includes a native GPU smoke test and the upstream regression executable.
 
@@ -40,3 +45,8 @@ The pure Java test classes in android/tests cover ZIP import and touch/key mappi
 - New Neo98 launcher icon and explicit version. CPU choices, Vulkan rendering and input profiles remain unchanged from 0.3.7.
 - Fresh Android installation tested with a separate application ID on the physical phone: native library loaded, embedded QEMU BIOS and toolkit preflight passed. No Windows image or key is bundled.
 - All seven JVM regression suites passed (89 assertions plus toolkit asset extraction and required-file checks). APK signature and 16 KiB package alignment verified.
+
+## 0.3.9 Material 3
+- Google Material Components 1.13.0 with Theme.Material3.DayNight, MaterialButton, MaterialCardView, MaterialToolbar, MaterialAlertDialogBuilder, TextInputLayout and LinearProgressIndicator. Persisted system/light/dark modes; theme switches do not alter the Windows drive.
+- UI resources are built by AGP before native payload insertion; FEX, Vulkan, the installer ZIP and probes remain byte-identical to 0.3.8.
+- Physical-device QA confirmed first launch, light/dark/system selection, persisted dark mode after process restart and corrected outlined key input. The verified native installer is reused within the same process on theme-only recreation.

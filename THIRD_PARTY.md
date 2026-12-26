@@ -125,3 +125,7 @@ Wayland project and are licensed under MIT.
 Neo98 contains no Microsoft software. The files it needs from Windows, such
 as system DLLs, fonts and icons, come from the user's own Windows 98 CD, and
 Microsoft's license terms apply to them.
+
+## Android Material UI
+
+The Android 0.3.9 launcher uses [Material Components for Android 1.13.0](https://github.com/material-components/material-components-android/tree/1.13.0), [AndroidX](https://github.com/androidx/androidx), Kotlin runtime and coroutines dependencies resolved by the Gradle Android build; these projects use Apache-2.0. Dependency coordinates and versions are retained by the Gradle build and APK META-INF version resources. See android/README.md and the Apache license in LICENSES.

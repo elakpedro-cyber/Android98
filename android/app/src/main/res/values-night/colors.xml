@@ -1,0 +1,17 @@
+<resources>
+    <color name="neo_primary">#9FD0C0</color>
+    <color name="neo_on_primary">#00382C</color>
+    <color name="neo_primary_container">#205042</color>
+    <color name="neo_on_primary_container">#BCECDD</color>
+    <color name="neo_secondary_container">#334B42</color>
+    <color name="neo_on_secondary_container">#CFE9DE</color>
+    <color name="neo_surface">#101512</color>
+    <color name="neo_on_surface">#DFE4DF</color>
+    <color name="neo_surface_variant">#404943</color>
+    <color name="neo_on_surface_variant">#BFC9C2</color>
+    <color name="neo_surface_container">#1D2420</color>
+    <color name="neo_surface_container_low">#191F1B</color>
+    <color name="neo_outline">#89938C</color>
+    <color name="neo_surface_container_high">#28332C</color>
+    <bool name="neo_light_bars">false</bool>
+</resources>
