@@ -559,15 +559,18 @@ def run_setup(iso, disk, floppy, work, timeout, resume=False, preview=None, boot
         live.close()
 
 
-def send_keys(monitor, *keys):
+def send_keys(monitor, *keys, hold_ms=None):
     with socket.socket(socket.AF_UNIX) as connection:
         connection.settimeout(5)
         connection.connect(str(monitor))
         monitor_reply(connection)
         for key in keys:
-            connection.sendall(f"sendkey {key}\n".encode())
+            # QEMU HMP accepts an optional key-down duration in milliseconds.
+            # Give a slow translated guest time to see the down and up events.
+            hold = "" if hold_ms is None else f" {hold_ms}"
+            connection.sendall(f"sendkey {key}{hold}\n".encode())
             monitor_reply(connection)
-            time.sleep(0.25)
+            time.sleep(0.25 if hold_ms is None else max(0.25, hold_ms / 1000 + 0.15))
 
 
 class KeyRejected(RuntimeError):
@@ -578,25 +581,32 @@ class KeyRejected(RuntimeError):
 # Windows Setup's message box for a key it refuses. OCR reads it with the odd
 # slip, so any of these pieces is enough.
 def handle_setup_dialog(monitor, screen, handled):
-    visible = screen_text(monitor, screen)
-    if re.search(LANGUAGES[language]["key_rejected"], " ".join(visible.split())):
+    visible = " ".join(screen_text(monitor, screen).split())
+    if re.search(LANGUAGES[language]["key_rejected"], visible):
         raise KeyRejected("Windows Setup did not accept the product key. "
                           "Check it and click Install again.")
     dialogs = LANGUAGES[language]["dialogs"]
     for title, keys, label in dialogs:
         if title not in visible:
             continue
+        # The key and Finish pages may be very slow on an ARM64 phone using
+        # software QEMU translation. A retry is only sent after fresh OCR
+        # still identifies that page; the next page never waits for this timer.
+        slow_confirmation = label in ("product key confirmed", "start wizard finished")
+        retry_seconds = 30 if slow_confirmation else 20
+        max_attempts = 10 if slow_confirmation else 6
+        key_options = {"hold_ms": 400} if slow_confirmation else {}
         if title in handled:
             last, attempts = handled[title]
-            if time.monotonic() - last < 20:
+            if time.monotonic() - last < retry_seconds:
                 return
-            if keys != ("ret",) or attempts >= 6:
+            if keys != ("ret",) or attempts >= max_attempts:
                 raise RuntimeError(f"Windows Setup remained on the {title} page")
             print("setup: retrying " + label, flush=True)
-            send_keys(monitor, *keys)
+            send_keys(monitor, *keys, **key_options)
             handled[title] = (time.monotonic(), attempts + 1)
             return
-        send_keys(monitor, *keys)
+        send_keys(monitor, *keys, **key_options)
         handled[title] = (time.monotonic(), 1)
         print("setup: " + label, flush=True)
         return

@@ -105,6 +105,57 @@ class SetupFailuresTest(unittest.TestCase):
              patch.object(setup, 'send_keys'), contextlib.redirect_stdout(io.StringIO()):
             setup.handle_setup_dialog(None, None, {})
 
+    def test_slow_confirmation_retries_only_on_same_page(self):
+        for lang in ('EN', 'DE', 'ES'):
+            with patch.object(setup, 'language', lang):
+                for title, _, label in setup.LANGUAGES[lang]['dialogs']:
+                    if label not in ('product key confirmed', 'start wizard finished'):
+                        continue
+                    with self.subTest(lang=lang, label=label), \
+                         patch.object(setup, 'screen_text', return_value=title.replace(' ', '\n')), \
+                         patch.object(setup, 'send_keys') as keys, \
+                         patch.object(setup.time, 'monotonic', return_value=0) as clock, \
+                         contextlib.redirect_stdout(io.StringIO()):
+                        handled = {}
+                        setup.handle_setup_dialog(None, None, handled)
+                        keys.assert_called_once_with(None, 'ret', hold_ms=400)
+                        for attempt in range(1, 10):
+                            clock.return_value = attempt * 30 - 0.1
+                            setup.handle_setup_dialog(None, None, handled)
+                            self.assertEqual(keys.call_count, attempt)
+                            clock.return_value = attempt * 30
+                            setup.handle_setup_dialog(None, None, handled)
+                            self.assertEqual(keys.call_count, attempt + 1)
+                        clock.return_value = 300
+                        with self.assertRaises(RuntimeError):
+                            setup.handle_setup_dialog(None, None, handled)
+                        self.assertEqual(keys.call_count, 10)
+
+    def test_next_page_does_not_wait_and_wrong_key_is_not_retried(self):
+        with patch.object(setup, 'language', 'EN'), \
+             patch.object(setup, 'screen_text', return_value='windows product key') as screen, \
+             patch.object(setup, 'send_keys') as keys, \
+             patch.object(setup.time, 'monotonic', return_value=0) as clock, \
+             contextlib.redirect_stdout(io.StringIO()):
+            handled = {}
+            setup.handle_setup_dialog(None, None, handled)
+            clock.return_value = 1
+            screen.return_value = 'windows 98 saved all\ninformation'
+            setup.handle_setup_dialog(None, None, handled)
+            self.assertEqual(keys.call_count, 2)
+            screen.return_value = 'the product key you entered is invalid'
+            with self.assertRaises(setup.KeyRejected):
+                setup.handle_setup_dialog(None, None, handled)
+            self.assertEqual(keys.call_count, 2)
+
+    def test_explicit_hmp_key_hold(self):
+        with patch.object(setup.socket, 'socket') as sock, \
+             patch.object(setup, 'monitor_reply'), patch.object(setup.time, 'sleep') as sleep:
+            setup.send_keys('test.sock', 'ret', hold_ms=400)
+            connection = sock.return_value.__enter__.return_value
+            connection.sendall.assert_called_once_with(b'sendkey ret 400\n')
+            self.assertGreaterEqual(sleep.call_args.args[0], 0.4)
+
     def test_spanish_pages_are_recognised(self):
         # The texts of SETUPX.DLL and TIMEDATE.CPL of the Spanish Windows 98
         # SE; the OCR model for English reads the accented letters differently.

@@ -18,7 +18,7 @@ Android98 is an independent, experimental Android port of [Neo98](https://github
 
 ## Getting started
 
-The current Android beta is **0.5.0**. You need:
+The current Android beta is **0.5.1**. You need:
 
 - An ARM64 Android device running Android 9 (API 28) or later.
 - Sufficient free internal storage for your guest files.
