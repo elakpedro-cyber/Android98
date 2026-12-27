@@ -60,7 +60,7 @@ public final class MainActivity extends AppCompatActivity {
     private String selected;
     private List<String> executables = Collections.emptyList();
     private TextView status, detail, selection;
-    private Button importButton, gameImportButton, chooseButton, launchButton, fullscreenLaunchButton, desktopButton, stopButton, mouseButton, smokeButton, gpuSmokeButton, d3dProbeButton, graphicsProbeButton;
+    private Button importButton, gameImportButton, chooseButton, launchButton, fullscreenLaunchButton, desktopButton, safeDesktopButton, stopButton, mouseButton, smokeButton, gpuSmokeButton, d3dProbeButton, graphicsProbeButton;
     private GuestCursorView preview;
     private boolean fastCursor, cursorBridgeFailed;
     private boolean busy, running;
@@ -520,6 +520,7 @@ public final class MainActivity extends AppCompatActivity {
         diagnosticsToggle=button(getString(R.string.advanced_diagnostics),v->{diagnosticsExpanded=!diagnosticsExpanded;updateSections();});
         ui.addView(diagnosticsToggle);
         diagnosticsSection=section(ui);
+        safeDesktopButton=button(getString(R.string.start_safe_mode),v->launchDesktop(true)); diagnosticsSection.addView(safeDesktopButton);
         smokeButton=button(getString(R.string.test_cpu),v->cpuSmoke()); diagnosticsSection.addView(smokeButton);
         gpuSmokeButton=button(getString(R.string.test_gpu),v->gpuSmoke()); diagnosticsSection.addView(gpuSmokeButton);
         d3dProbeButton=button(getString(R.string.test_d3d6),v->runDirect3DTest()); diagnosticsSection.addView(d3dProbeButton);
@@ -730,6 +731,7 @@ public final class MainActivity extends AppCompatActivity {
         if(!fullscreenDesktop) controls.setVisibility(running?View.VISIBLE:View.GONE);
         chooseButton.setEnabled(!busy && !executables.isEmpty());
         desktopButton.setEnabled(!busy && NativeBridge.available() && desktopExecutable()!=null);
+        safeDesktopButton.setEnabled(desktopButton.isEnabled());
         boolean valid = selected != null && executables.contains(selected);
         profileButton.setEnabled(!busy && valid);
         editLayoutButton.setEnabled(!busy && valid);
@@ -1483,9 +1485,10 @@ public final class MainActivity extends AppCompatActivity {
         return null;
     }
 
-    private void launchDesktop() {
+    private void launchDesktop() { launchDesktop(false); }
+    private void launchDesktop(boolean safe) {
         String exe=desktopExecutable();
-        if(!busy && exe!=null) launchExecutable(exe,true);
+        if(!busy && exe!=null) launchExecutable(exe,true,false,safe);
     }
 
     private void launch() { launchExecutable(selected,false); }
@@ -1594,17 +1597,18 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private void launchExecutable(String exe, boolean desktop){launchExecutable(exe,desktop,false);}
-    private void launchExecutable(String exe, boolean desktop,boolean diagnostic) {
+    private void launchExecutable(String exe, boolean desktop,boolean diagnostic) {launchExecutable(exe,desktop,diagnostic,false);}
+    private void launchExecutable(String exe, boolean desktop,boolean diagnostic,boolean safeMode) {
         if (!NativeBridge.available() || exe == null || busy || !executables.contains(exe)) return;
 
-        final boolean wanForThisRun=GuestNetworkPolicy.wanAllowedForRun(wanPreferred,diagnostic,exe);
+        final boolean wanForThisRun=!safeMode&&GuestNetworkPolicy.wanAllowedForRun(wanPreferred,diagnostic,exe);
         wanSessionAllowed=wanForThisRun;
         activeExe=exe;runProfile=profileFor(exe);overlayMouseButtons=0;gesturePointer.cancel();relativeTouch.cancel();
         guestKeyboard.resetSession();
         busy=true; running=true; NativeBridge.nativeResetFrame(); frameStamp=0; liveFrame=null; livePixels=null; frameWidth=frameHeight=0; scrollMode=false; touchModeButton.setText(getString(R.string.touch_mouse)); stopButton.setEnabled(true); refresh(); preview.setVisibility(View.GONE); preview.setImageDrawable(null);
         preview.setCursorPermitted(true); updateFastCursor();
         final boolean fullscreen=desktop||runProfile.overlay();
-        final int[] guestMode=fullscreen?phoneGuestMode():new int[]{800,600};
+        final int[] guestMode=safeMode?new int[]{640,480}:fullscreen?phoneGuestMode():new int[]{800,600};
         if(fullscreen)enterDesktopFullscreen(); startGuestFrames();
         detail.setText(getString(R.string.running_program)+guestPath(exe)+" .");
         worker.execute(() -> {
@@ -1619,8 +1623,8 @@ public final class MainActivity extends AppCompatActivity {
                 if (!output.isDirectory() && !output.mkdirs()) throw new IOException(getString(R.string.output_folder));
                 File png = new File(output,"frame.png");
                 if (png.exists() && !png.delete()) throw new IOException(getString(R.string.stale_frame));
-                final long lanNetworkHandle=AndroidLanNetwork.selectedHandle(getApplicationContext());
-                int code = NativeBridge.nativeRunInteractive(drive.getAbsolutePath(),guestPath(exe),output.getAbsolutePath(),guestMode[0],guestMode[1],sharedAvailable()?sharedRoot.getAbsolutePath():null,wanForThisRun,lanNetworkHandle);
+                final long lanNetworkHandle=safeMode?0:AndroidLanNetwork.selectedHandle(getApplicationContext());
+                int code = NativeBridge.nativeRunInteractive(drive.getAbsolutePath(),guestPath(exe),output.getAbsolutePath(),guestMode[0],guestMode[1],sharedAvailable()?sharedRoot.getAbsolutePath():null,wanForThisRun,lanNetworkHandle,safeMode);
                 String nativeStatus = localizedStatus(NativeBridge.nativeStatus());
                 message=getString(R.string.native_returned)+code+".\n"+nativeStatus;
                 if (png.isFile()) {

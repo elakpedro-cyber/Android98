@@ -193,7 +193,7 @@ struct JavaString
     ~JavaString() { if (text) env->ReleaseStringUTFChars(str, text); }
 };
 }
-static int Run(const char *drive_c, const char *guest_exe, const char *output_dir, bool interactive, int desktop_width=0, int desktop_height=0, const char *shared_dir=nullptr, bool network_enabled=false, std::uint64_t lan_network_handle=0)
+static int Run(const char *drive_c, const char *guest_exe, const char *output_dir, bool interactive, int desktop_width=0, int desktop_height=0, const char *shared_dir=nullptr, bool network_enabled=false, std::uint64_t lan_network_handle=0, bool safe_mode=false)
 {
     std::unique_lock<std::mutex> lock(run_mutex, std::try_to_lock);
     if (!lock.owns_lock()) return 3;
@@ -225,6 +225,8 @@ static int Run(const char *drive_c, const char *guest_exe, const char *output_di
         options.desktop_height=static_cast<unsigned>(desktop_height);
         __android_log_print(ANDROID_LOG_INFO,"Neo98Display","Requested guest desktop %dx%d",desktop_width,desktop_height);
     }
+    options.safe_mode = safe_mode;
+    if (safe_mode) { options.desktop_width=640; options.desktop_height=480; }
     options.exe = executable;
     if (strcasecmp(executable.c_str(), "C:\\WINDOWS\\EXPLORER.EXE")) {
         const auto slash = executable.find_last_of((char)92);
@@ -232,7 +234,7 @@ static int Run(const char *drive_c, const char *guest_exe, const char *output_di
     }
     // Explicit per-run opt-in only. Headless/nativeRun and all callers that
     // do not pass the interactive setting retain the disconnected cable.
-    const bool isolated=!interactive||IsIsolatedDiagnostic(executable);
+    const bool isolated=safe_mode||!interactive||IsIsolatedDiagnostic(executable);
     options.offline = isolated||IsLanDiagnostic(executable)||!network_enabled;
     options.net_listen = "127.0.0.1";
     options.microphone = false;
@@ -507,11 +509,11 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_neo98_android_NativeBridge_nativeS
 }
 
 extern "C" JNIEXPORT jint JNICALL Java_org_neo98_android_NativeBridge_nativeRunInteractive(
-    JNIEnv *env, jobject, jstring drive, jstring exe, jstring output, jint desktop_width, jint desktop_height, jstring shared, jboolean networkEnabled, jlong lanNetworkHandle)
+    JNIEnv *env, jobject, jstring drive, jstring exe, jstring output, jint desktop_width, jint desktop_height, jstring shared, jboolean networkEnabled, jlong lanNetworkHandle, jboolean safeMode)
 {
     JavaString a(env, drive), b(env, exe), c(env, output);
     JavaString d(env, shared);
-    return Run(a.text, b.text, c.text, true, desktop_width, desktop_height, d.text, networkEnabled==JNI_TRUE, static_cast<std::uint64_t>(lanNetworkHandle));
+    return Run(a.text, b.text, c.text, true, desktop_width, desktop_height, d.text, networkEnabled==JNI_TRUE, static_cast<std::uint64_t>(lanNetworkHandle), safeMode==JNI_TRUE);
 }
 extern "C" JNIEXPORT jstring JNICALL Java_org_neo98_android_NativeBridge_nativeLanInfo(
     JNIEnv *env, jclass)

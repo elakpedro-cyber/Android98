@@ -14,6 +14,7 @@ execute_process(COMMAND "${Python3_EXECUTABLE}" "${ROOT}/tools/prepare_android_n
 if(NOT prepared EQUAL 0)
     message(FATAL_ERROR "Could not prepare pinned Unicorn or generate runtime sources")
 endif()
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${ROOT}/tools/native_app.py")
 include("${ROOT}/build/android-native-deps/runtime-sources.cmake")
 set(UNICORN_ARCH x86 CACHE STRING "" FORCE)
 set(UNICORN_BUILD_TESTS OFF CACHE BOOL "" FORCE)

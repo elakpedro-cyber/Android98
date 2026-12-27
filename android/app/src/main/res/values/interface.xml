@@ -13,7 +13,7 @@
     <string name="windows_setup_import" formatted="false">"Windows setup / import"</string>
     <string name="hide_diagnostics" formatted="false">"Hide diagnostics"</string>
     <string name="advanced_diagnostics" formatted="false">"Advanced / diagnostics"</string>
-    <string name="version_subtitle" formatted="false">"Android ARM64 / 0.4.20 beta"</string>
+    <string name="version_subtitle" formatted="false">"Android ARM64 / 0.5.0 beta"</string>
     <string name="appearance_prefix" formatted="false">"Appearance: "</string>
     <string name="start_windows" formatted="false">"Start Windows 98"</string>
     <string name="intro" formatted="false">"Run Windows 98 SE apps on ARM64. Install with your own ISO and product key, or import a prepared drive."</string>
@@ -273,4 +273,5 @@
     <string name="lan_copy">Copy IP</string>
     <string name="lan_copied">IP copied</string>
     <string name="lan_test">Test local connection</string>
+    <string name="start_safe_mode">Start Windows in safe mode</string>
 </resources>

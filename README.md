@@ -13,11 +13,12 @@ Android98 is an independent, experimental Android port of [Neo98](https://github
 - Desktop touch gestures, two-finger right-click and scrolling, long-press dragging, a translucent guest keyboard, and editable per-game touch control profiles.
 - Material 3 launcher with light/dark themes and English/Russian localization.
 - Local multiplayer over trusted Wi-Fi/hotspot LAN; optional WAN connectivity is disabled by default.
+- Windows safe mode (under Advanced / diagnostics), with networking disabled for that session; updated setup validation for Spanish Windows 98 SE.
 - Import EXE/ZIP packages and optionally expose an authorized Downloads folder to the guest.
 
 ## Getting started
 
-The current Android beta is **0.4.20**. You need:
+The current Android beta is **0.5.0**. You need:
 
 - An ARM64 Android device running Android 9 (API 28) or later.
 - Sufficient free internal storage for your guest files.
@@ -40,7 +41,7 @@ The development build uses Python, JDK, Gradle, Android SDK 35, NDK r27c and CMa
 
 This is experimental software, not a complete native Windows kernel or a universal PC emulator. The guest programs execute through Neo98's Win32 compatibility runtime; not every API or application works yet. Display refresh is not the same as game FPS. Compatibility and performance vary by device and application.
 
-The 0.4.20 beta was tested on physical Snapdragon and MediaTek ARM64 Android phones, including Explorer, graphics diagnostics and legacy LAN gameplay. Root is not required for normal use.
+The 0.4.20 beta was tested on physical Snapdragon and MediaTek ARM64 Android phones, including Explorer, graphics diagnostics and legacy LAN gameplay. The 0.5.0 update integrates Neo98 0.2.38 and subsequent upstream fixes, with Android FEX, Vulkan, GDI and installer regression checks. Root is not required for normal use.
 
 ## License and credits
 
