@@ -1531,14 +1531,25 @@ public final class MainActivity extends AppCompatActivity {
         homeContent.removeView(guestSurface); homeUi.removeView(controls);
         if(android.os.Build.VERSION.SDK_INT>=28){
             WindowManager.LayoutParams w=getWindow().getAttributes();
-            w.layoutInDisplayCutoutMode=WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            w.layoutInDisplayCutoutMode=android.os.Build.VERSION.SDK_INT>=30 ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
             getWindow().setAttributes(w);
         }
+        if(android.os.Build.VERSION.SDK_INT>=30)getWindow().setDecorFitsSystemWindows(false);
         preview.setLayoutParams(new FrameLayout.LayoutParams(-1,-1));
         desktopStage.addView(guestSurface,new FrameLayout.LayoutParams(-1,-1));
         // Keep the Android navigation gesture area active; Back opens the guest menu.
         preview.setVisibility(View.VISIBLE);
         desktopStage.addView(controls,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
+        desktopStage.setOnApplyWindowInsetsListener((view,insets)->{
+            if(android.os.Build.VERSION.SDK_INT>=30){
+                android.graphics.Insets safe=insets.getInsets(WindowInsets.Type.navigationBars()|WindowInsets.Type.displayCutout());
+                FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)controls.getLayoutParams();
+                if(lp.leftMargin!=safe.left||lp.rightMargin!=safe.right||lp.bottomMargin!=safe.bottom){
+                    lp.setMargins(safe.left,0,safe.right,safe.bottom);controls.setLayoutParams(lp);
+                }
+            }
+            return insets;
+        });
         controls.setVisibility(View.GONE); touchModeButton.setVisibility(View.GONE);
         preview.setCursorPermitted(true);
         updateGameOverlay();
@@ -1562,7 +1573,7 @@ public final class MainActivity extends AppCompatActivity {
         if(!keepPreview){preview.setVisibility(View.GONE); preview.setImageDrawable(null);}
         touchModeButton.setVisibility(View.VISIBLE);
         controls.setVisibility(keepPreview&&running?View.VISIBLE:View.GONE);
-        setContentView(homeStage); immersive(false);
+        setContentView(homeStage); if(android.os.Build.VERSION.SDK_INT>=30)getWindow().setDecorFitsSystemWindows(true); immersive(false);
         if(android.os.Build.VERSION.SDK_INT>=28){
             WindowManager.LayoutParams w=getWindow().getAttributes();
             w.layoutInDisplayCutoutMode=WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT;
