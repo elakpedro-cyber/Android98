@@ -8,8 +8,8 @@ android {
         applicationId 'org.neo98.android'
         minSdk 28
         targetSdk 35
-        versionCode 37
-        versionName '0.4.18'
+        versionCode 38
+        versionName '0.4.19'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8

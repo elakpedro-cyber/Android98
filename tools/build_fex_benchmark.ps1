@@ -4,14 +4,15 @@ param(
  [string]$FexBuild="$PSScriptRoot/../build/fex-android",
  [string]$BridgeObject="",
  [string]$NativeBuild="$PSScriptRoot/../build/android-native",
- [switch]$StaticHarness
+ [switch]$StaticHarness,
+ [string[]]$LinkFlags=@()
 )
 $ErrorActionPreference="Stop"
 $root=(Resolve-Path "$PSScriptRoot/..").Path
 $ndk=(Resolve-Path "$root/build/android-sdk/ndk/27.2.12479018").Path
 $bin="$ndk/toolchains/llvm/prebuilt/windows-x86_64/bin"
 $clang="$bin/clang++.exe"
-$Output=[IO.Path]::GetFullPath($Output)
+$Output=$ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Output)
 $FexBuild=(Resolve-Path $FexBuild).Path
 $NativeBuild=(Resolve-Path $NativeBuild).Path
 New-Item -ItemType Directory -Force $Output|Out-Null
@@ -36,7 +37,7 @@ $cpuObjects=@(Get-ChildItem "$NativeBuild/CMakeFiles/neo98_android_fex_tests.dir
 if(!$BridgeObject -or $cpuObjects.Count -ne 3){throw "Missing built baseline bridge or CPU objects"}
 $libs=@('FEXCore/Source/libFEXCore.a','FEXCore/Source/libFEXCore_Base.a','FEXCore/Source/libJemallocDummy.a','External/fmt/libfmt.a','External/xxhash/cmake_unofficial/libxxhash.a','External/SoftFloat-3e/libsoftfloat_3e.a','External/cephes/libcephes_128bit.a','External/tiny-json/libtiny-json.a')|ForEach-Object {"$FexBuild/$_"}
 $unicorn=@("$NativeBuild/unicorn/libunicorn.a","$NativeBuild/unicorn/libx86_64-softmmu.a","$NativeBuild/unicorn/libunicorn-common.a")
-$link=@('--target=aarch64-linux-android28','-Wl,-z,max-page-size=16384','-Wl,--gc-sections',"$Output/benchmark.o",$BridgeObject)+$cpuObjects+@('-Wl,--start-group')+$libs+$unicorn+@('-Wl,--end-group','-ldl','-lm','-latomic')
+$link=@('--target=aarch64-linux-android28','-Wl,-z,max-page-size=16384','-Wl,--gc-sections')+$LinkFlags+@("$Output/benchmark.o",$BridgeObject)+$cpuObjects+@('-Wl,--start-group')+$libs+$unicorn+@('-Wl,--end-group','-ldl','-lm','-latomic')
 & $clang @link -static-libstdc++ -llog -o "$Output/neo98_fex_benchmark"
 Check
 if($StaticHarness){
