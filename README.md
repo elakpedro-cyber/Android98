@@ -1,6 +1,10 @@
-# Android98
+<p align="center"><img src="docs/images/android98-icon.png" width="128" alt="Android98 icon"></p>
 
-**Windows 98 SE applications and games on Android ARM64.**
+<h1 align="center">Android98</h1>
+
+<p align="center">Windows 98 SE applications and games on Android ARM64.</p>
+
+<p align="center"><a href="https://github.com/elakpedro-cyber/Android98/releases/latest"><b>Download</b></a> · <a href="#getting-started">Getting started</a> · <a href="#build-from-source">Build from source</a></p>
 
 Android98 is an independent, experimental Android port of [Neo98](https://github.com/horvath456/neo98) by horvath456. It brings the original Neo98 runtime to phones and tablets, with a touch-friendly launcher, native ARM64 CPU translation and Vulkan-backed graphics.
 
